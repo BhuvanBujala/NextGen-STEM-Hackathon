@@ -1,7 +1,7 @@
 """Second stage of training: blend the four votes, set the 95% range, train the flood-chance model, and score everything.
 
 Works only on predictions for years each model never saw (river_members.npz). Writes river_metrics.json, chance.json,
-blend.json and web/data/skill.json. Scores use days with a measured river height (1999 on), not estimated ones.
+blend.json and web/data/skill.json. Scores use days with a measured river height (October 1998 on), not estimated ones.
 """
 import datetime as dt, json
 import numpy as np

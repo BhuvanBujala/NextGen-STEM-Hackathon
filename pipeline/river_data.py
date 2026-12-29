@@ -64,7 +64,7 @@ def infill(G):
     return O
 
 def history():
-    """1966 to 2025. Measured river height starts in 1999; earlier heights come from measured flow."""
+    """1966 to 2025. Measured river height starts in October 1998; earlier heights come from measured flow."""
     from long_history import CHAIN, D, days
     ds = np.array(days()); G = infill({k: np.load(D / f"q_{k}.npz")["q"] for k in CHAIN}); st = np.load(D / "stage.npz")["mean"]
     W = {}

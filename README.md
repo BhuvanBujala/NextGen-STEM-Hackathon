@@ -45,7 +45,7 @@ There is no chatbot and no paid AI service. The models are ours and run inside t
 
 The river forecast blends four methods: ridge regression, gradient-boosted trees (XGBoost), small neural networks, and a soil-and-runoff simulation that can follow record rain. How much each one counts depends on the lead time and on how high the river is.
 
-River height was not recorded daily before 1998, so earlier heights are estimated from measured flow. Those days are used for training, never for scores.
+River height was not recorded daily before October 1998, so earlier heights are estimated from measured flow. Those days are used for training, never for scores.
 
 The three-hour updates give the models new data. They don't retrain them. We retrain when there is a new flood to learn from.
 
@@ -126,6 +126,13 @@ python -m venv .venv
 .venv/Scripts/python pipeline/scene.py
 blender --background --python pipeline/render.py -- 3072 160
 .venv/Scripts/python pipeline/scene.py pack
+
+# satellite section and its film (needs Blender and ffmpeg)
+.venv/Scripts/python pipeline/space.py river
+.venv/Scripts/python pipeline/space.py passes
+.venv/Scripts/python pipeline/space.py block
+blender --background --python pipeline/space.py -- 1120 24 0 192 1
+.venv/Scripts/python pipeline/space.py film
 
 # satellite spotter, site facts, first forecast
 .venv/Scripts/python pipeline/satellite.py train
