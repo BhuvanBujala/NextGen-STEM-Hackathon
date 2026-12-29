@@ -1,6 +1,6 @@
 """Checks on the files the web app ships. Run: python tests/test_data.py
 Every check runs even when an earlier one fails, and the failures are listed together at the end."""
-import datetime as dt, functools, json, subprocess, sys
+import datetime as dt, functools, gzip, json, subprocess, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -94,6 +94,16 @@ def test_safety_checks_and_sources():
     f = fc(); assert len(f["checks"]) >= 4 and all(isinstance(c["ok"], bool) and c["name"] and c["text"] for c in f["checks"]); assert len({c["name"] for c in f["checks"]}) == len(f["checks"])
     assert len(f["sources"]) >= 2 and all(s["name"] and s["what"] and s["n"] > 0 and when(s["time"]) for s in f["sources"])
 
+def test_four_votes(): assert all(set(d["votes"]) == {"ridge", "xgb", "net", "runoff"} for d in fc()["days"])
+
+# ---------- how good the models are ----------
+def test_skill_report():
+    """What the site claims about accuracy must be in the scores, and on years the models never saw."""
+    s = js(D / "skill.json"); L = s["river"]["leads"]; m = js(P / "river_metrics.json"); c = js(P / "chance.json"); assert s["river"]["train_days"] > 21000 and s["river"]["test_days"] > 8000 and len(L) == 7
+    for x in L: assert x["mae"] < x["persist"]["mae"] and x["high"]["mae"] < x["high"]["persist_mae"] and x["real"]["mae"] < x["real"]["persist_mae"] and x["mae"] == m[str(x["lead"])]["mae"], x["lead"]
+    assert L[0]["real"]["within2"] >= .95 and all(x["real"]["cover"] >= .94 for x in L) and all(.93 <= v <= .97 for v in s["range"]["coverage"]), [x["real"] for x in L]
+    assert abs(s["flood"]["brier"] - c["brier"]) < 1e-3 and s["flood"]["events"]["total"] == len(s["river"]["events"]) >= 8
+
 # ---------- satellite ----------
 def test_satellite_pictures():
     s = sat(); assert s["box"] == [-96.1, 29.34, -95.5, 29.8]; size = set()
@@ -102,10 +112,40 @@ def test_satellite_pictures():
     assert len(size) == 1, size; made = when(s["checked"]); assert when(s["radar"]["time"]) <= made and when(s["color"]["time"]) <= made; r = s["radar"]; assert r["seen"] > .85 and r["water_acres"] > 1000 and r["new_acres"] >= 0 and 0 <= s["color"]["cloud"] <= 25
 
 # ---------- 3D valley ----------
-def test_valley_film():
-    t = js(V / "track.json"); L = t["levels"]; assert len(L) == len(t["at"]) == 240 and L == sorted(L) and L[0] <= 10 and L[-1] >= 55.19
-    assert {"Richmond", "Rosenberg", "Sugar Land"} <= set(t["names"]) and all(0 < x < 1 and 0 < y < 1 for f in t["at"] for x, y in f)
-    assert 1e6 < (V / "valley.mp4").stat().st_size < 25e6, "film missing or too big"; assert (V / "poster.webp").exists()
+def test_valley_files():
+    for n in ("poster.webp", "ground.webp"):
+        with Image.open(V / n) as i: assert i.width >= 1200, n
+    assert sum(p.stat().st_size for p in V.rglob("*") if p.is_file()) < 12e6, "3D files too heavy for the first page"
+
+# ---------- roads ----------
+@functools.cache
+def roads():
+    """Unpacks roads.bin the way router.js does; the layout is described in pipeline/roads.py."""
+    m, z = js(D / "roads.json"), (D / "roads.bin").read_bytes(); assert len(z) == m["bytes"]; b = gzip.decompress(z); at = 0; o = {}; n, e, k = m["nodes"], m["edges"], m["bends"]
+    for key, c, w in (("nx", n, 4), ("ny", n, 4), ("a", e, 4), ("ba", e, 4), ("ns", e, 4), ("bx", k, 4), ("by", k, 4), ("len", e, 4), ("name", e, 4), ("shut", e, 1), ("creek", e, 1), ("mph", e, 1), ("flag", e, 1)):
+        v = np.frombuffer(b, "u1", c * w, at); at += c * w; o[key] = v.reshape(w, c).T.copy().view("<i4")[:, 0].astype(int) if w > 1 else v.astype(int)
+    assert at == len(b), "roads.bin doesn't match roads.json; run roads.py"
+    o["nx"], o["ny"], o["a"] = np.cumsum(o["nx"]) & 65535, np.cumsum(o["ny"]) & 65535, np.cumsum(o["a"]); o["b"] = o["a"] + o["ba"]; o["so"] = np.r_[0, np.cumsum(o["ns"])]; return m, o
+def path(r, i):
+    s = slice(r["so"][i], r["so"][i + 1]); c = [np.cumsum(np.r_[r[n][r["a"][i]], (r[b][s] + 32768) % 65536 - 32768]) for n, b in (("nx", "bx"), ("ny", "by"))]; e = r["b"][i]; return np.vstack([np.stack(c, 1), [r["nx"][e], r["ny"][e]]]) / 65535
+def test_road_file():
+    m, r = roads(); assert m["nodes"] > 50000 and 0 <= min(r["a"].min(), r["b"].min()) and max(r["a"].max(), r["b"].max()) < m["nodes"] and r["name"].max() < len(m["names"]) and r["ns"].min() >= 0 and r["so"][-1] == m["bends"] and (r["len"] > 0).all() and 3 <= r["mph"].min() and (r["mph"] < 12).mean() < .001 and r["mph"].max() <= 75
+def test_meeting_points_stay_dry():
+    """Nowhere we send people may flood at 58 ft on our own map, or sit behind a levee."""
+    m, _ = roads(); A, R, F = flood(); H, W = R.shape; x0, y0, x1, y1 = meta()["merc"]; RR = 20037508.342789244; assert len(m["places"]) >= 15
+    for p in m["places"]:
+        lon, lat = (p["lon"], p["lat"]) if isinstance(p, dict) else p[2:4]; X = lon / 180 * RR; Y = np.log(np.tan(np.pi / 4 + np.radians(lat) / 2)) * RR / np.pi; i, j = int((X - x0) / (x1 - x0) * W), int((y1 - Y) / (y1 - y0) * H)
+        if 0 <= i < W and 0 <= j < H: assert min(A[j, i], R[j, i]) == NONE and not F[j, i] & 1, p
+def test_roads_close_as_the_river_rises():
+    m, r = roads(); q = m["q"]; n = [int((r["shut"] <= l * q).sum()) for l in (30, 45, 50, 55, 58)]; print("   road pieces under water at 30/45/50/55/58 ft:", n); assert n == sorted(n) and n[0] < 200 and n[-2] > 500 and n[-1] < .2 * m["edges"]
+def test_roads_agree_with_the_flood_map():
+    """Middle of every closing road piece must sit on or beside land the flood map covers at that level."""
+    m, r = roads(); A, R, F = flood(); lv = np.minimum(A, R); w, s, e, n = m["box"]; x0, y0, x1, y1 = meta()["merc"]; H, W = R.shape; k = np.flatnonzero(r["shut"] < NONE); ok = 0; RR = 20037508.342789244; k = k[:: max(1, len(k) // 800)]
+    for i in k:
+        p = path(r, i); t = np.linspace(0, len(p) - 1, 80); p = np.stack([np.interp(t, range(len(p)), p[:, c]) for c in (0, 1)], 1)
+        lon, lat = w + p[:, 0] * (e - w), s + p[:, 1] * (n - s); X = lon / 180 * RR; Y = np.log(np.tan(np.pi / 4 + np.radians(lat) / 2)) * RR / np.pi
+        a, b = ((X - x0) / (x1 - x0) * W).astype(int), ((y1 - Y) / (y1 - y0) * H).astype(int); z = (a >= 1) & (b >= 1) & (a < W - 1) & (b < H - 1); ok += any(lv[c - 1:c + 2, d - 1:d + 2].min() <= r["shut"][i] for c, d in zip(b[z], a[z]))
+    print(f"   {ok} of {len(k)} agree"); assert ok >= .99 * len(k)
 
 # ---------- facts shown on the site ----------
 def test_training_facts_match_the_models():

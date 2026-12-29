@@ -45,7 +45,7 @@ def main():
     g = np.load(RAW / "grid30.npz"); m = g["dom"] & ~g["lev"]; mine = g["reach"] <= PEAK; U = np.nan_to_num(u, nan=0) > .5
     med = lambda a: np.median(a.reshape(H // 3, 3, W // 3, 3), axis=(1, 3)); d = (med(surf) - med(t["z"])); near = m & covered()
     rows = np.flatnonzero(U.any(1)); cols = np.flatnonzero(U.any(0)); print("usgs rows/cols", rows[[0, -1]], cols[[0, -1]], U.shape)
-    a, b, c = (mine & U & near).sum(), (mine & ~U & near).sum(), (~mine & U & near).sum(); rep["area"] = dict(found=round(float(a / (a + c)), 3), right=round(float(a / (a + b)), 3), match=round(float(a / (a + b + c)), 3))
+    a, b, c = (mine & U & near).sum(), (mine & ~U & near).sum(), (~mine & U & near).sum(); rep["area"] = dict(found=round(float(a / (a + c)), 3), right=round(float(a / (a + b)), 3), match=round(float(a / (a + b + c)), 3), land=round(float(1 - (b + c) / near.sum()), 3))
     k = mine & U & near & (g["dist"] > 150); q = (d - u)[k]; rep["depth"] = dict(miss=round(float(np.abs(q).mean()), 2), bias=round(float(q.mean()), 2), low=-round(max(float(np.percentile(q, 90)), 0), 1), high=round(max(-float(np.percentile(q, 10)), 0), 1))  # true depth lies between ours+low and ours+high in 8 of 10 places; print(rep)
     np.save(RAW / "usgs30.npy", u); (ROOT / "pipeline" / "usgs_metrics.json").write_text(json.dumps(rep, indent=1))
 if __name__ == "__main__": prep(sys.argv[2]) if sys.argv[1:2] == ["prep"] else main()

@@ -27,7 +27,8 @@ export function floodLayer({ data, W, H, bounds: [w, s, e, n], rgb, hidden }) {
   const src = FS.replace("LOUT", v3(rgb.out)).replace("AOUT", al(rgb.out)).replace("LLEV", v3(rgb.levee)).replace("ALEV", al(rgb.levee)).replace("LPOS", v3(rgb.possible)).replace("APOS", al(rgb.possible)).replace("LLIK", v3(rgb.likely)).replace("ALIK", al(rgb.likely)).replace("LSTR", v3(rgb.street)).replace("ASTR", al(rgb.street));
   return {
     id: "flood", type: "custom", renderingMode: "2d",
-    set(level, rain, photo) { if (goal == null || still) S.level = level; goal = level; S.rain = rain; S.photo = photo ? 1 : 0; map?.triggerRepaint(); },
+    set(level, rain, photo, now) { if (goal == null || still || now) S.level = level; // now: the hand is on the slider, so follow it exactly
+      goal = level; S.rain = rain; S.photo = photo ? 1 : 0; map?.triggerRepaint(); },
     onAdd(m, gl) {
       map = m; const sh = (t, c) => { const o = gl.createShader(t); gl.shaderSource(o, c); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o)); return o; };
       prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, src)); gl.linkProgram(prog);

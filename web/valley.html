@@ -3,80 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FloodGuard 3D view: the Brazos valley filling up</title>
-<meta name="description" content="A 3D model of the Brazos River valley in Fort Bend County as the river rises from 8 ft to Hurricane Harvey's level.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%230e2230'/%3E%3Cpath d='M0 19q4-4 8 0t8 0 8 0 8 0v13H0z' fill='%231b78bd'/%3E%3Cpath d='M12 5h8v4h-8z' fill='%23ffd23f'/%3E%3C/svg%3E">
-<link rel="preload" href="vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<title>FloodGuard 3D view: raise the Brazos at Richmond</title>
+<meta name="description" content="A live 3D model of the Brazos River valley in Fort Bend County. Move the river from 8 ft to Hurricane Harvey's level and see which land it reaches.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%230d2433'/%3E%3Cpath d='M0 19q4-4 8 0t8 0 8 0 8 0v13H0z' fill='%232a86bf'/%3E%3Cpath d='M12 5h8v4h-8z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/public-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="theme.css">
 <style>
-@font-face{font-family:Archivo;font-weight:100 900;font-stretch:62% 125%;src:url(vendor/archivo.woff2) format("woff2");font-display:swap}
-*{box-sizing:border-box}
-html,body{height:100%}
-body{margin:0;background:#0b212e;color:#fff;font:400 1.0625rem/1.4 Archivo,system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
-header,footer{padding:18px clamp(16px,3vw,44px);display:flex;align-items:center;gap:12px 28px;flex-wrap:wrap}
-a{color:#fff}header a{font-weight:800;font-stretch:118%;font-size:1.25rem;letter-spacing:-.02em;text-decoration:none}
-header p{margin:0;color:#c3d5df}
-header button{margin-left:auto}
-button{font:600 1rem/1.2 Archivo,sans-serif;color:#fff;background:#23404f;border:0;border-radius:4px;min-height:44px;padding:4px 16px;cursor:pointer}
-button:hover{background:#31566a}button small{display:block;font-weight:400;font-size:.875rem}
-button[aria-pressed=true]{background:#fff;color:#0e2230}
-:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
-main{position:relative;display:grid;place-items:center;min-height:0;container-type:size}
-.view{position:relative;aspect-ratio:16/9;width:min(100cqw,177.78cqh)}
-video{position:absolute;inset:0;width:100%;height:100%;display:block}
-.view span{position:absolute;left:0;top:0;will-change:transform;background:#fff;color:#0e2230;border-radius:3px;font-weight:600;font-size:.9375rem;line-height:1;padding:5px 8px;white-space:nowrap}
-#say{position:absolute;left:clamp(16px,3vw,44px);bottom:12px;margin:0}
-#say strong{display:block;font-weight:700;font-stretch:112%;font-size:clamp(2.75rem,7vw,6rem);line-height:.95;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-#say em{font-style:normal;font-size:1.1875rem}
-#level{flex:1 1 260px;appearance:none;height:44px;margin:0;background:none;cursor:pointer}
-#level::-webkit-slider-runnable-track{height:12px;border-radius:2px;background:linear-gradient(90deg,#3f9fe0 var(--p,0%),#35505f 0)}
-#level::-moz-range-track{height:12px;border-radius:2px;background:linear-gradient(90deg,#3f9fe0 var(--p,0%),#35505f 0)}
-#level::-webkit-slider-thumb{appearance:none;width:18px;height:34px;margin-top:-11px;background:#ffd23f;border:0;border-radius:3px}
-#level::-moz-range-thumb{width:18px;height:34px;background:#ffd23f;border:0;border-radius:3px}
-#jumps{display:flex;gap:6px;flex-wrap:wrap}
-footer p{flex-basis:100%;margin:0;color:#c3d5df;font-size:.9375rem}
+html,body{height:100%}body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;background:#e9f0f4}
+main{position:relative;overflow:hidden;min-height:0}
+#say,#tools{z-index:2}
+#say{position:absolute;left:var(--edge);top:24px;margin:0;pointer-events:none;width:min(320px,calc(100vw - 110px));padding:16px 18px 14px;background:#fff;border:1px solid var(--line);border-radius:var(--r)}
+#say strong{display:block;font-weight:600;font-size:clamp(2.5rem,4.2vw,3.75rem);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#what{display:block;font-weight:600;font-size:1.125rem;margin-top:6px}#what.bad{color:var(--alert)}
+#homes{display:block;color:var(--soft);margin-top:4px;min-height:3em}
+#tools{position:absolute;right:var(--edge);top:24px;display:flex;border:1px solid var(--line);border-radius:var(--r);background:#fff;overflow:hidden}
+#tools button{min-width:44px;height:44px;padding:0 14px;border:0;background:#fff;font-weight:500}#tools button+button{border-left:1px solid var(--line)}#tools button:hover{background:var(--mist)}#tools button:focus-visible{outline-offset:-3px}
+#wait{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 36px);margin:0;padding:8px 14px;background:#fff;border:1px solid var(--line);border-radius:var(--r);z-index:2}
+footer{background:#fff;border-top:1px solid var(--line);padding:14px var(--edge) 12px;display:grid;grid-template-columns:auto minmax(200px,1fr) auto;gap:6px 24px;align-items:center}
 #play{min-width:92px}
-@media (max-width:760px){header p{display:none}.view span{font-size:.6875rem;padding:3px 5px}#say{position:static;justify-self:start;padding:0 16px}main{align-content:center}footer{padding-bottom:20px}#jumps{display:grid;grid-template-columns:repeat(4,1fr);width:100%}#jumps button{padding:4px 2px;font-size:.9375rem}}
+.river{position:relative;padding-bottom:20px}
+#level{appearance:none;display:block;width:100%;height:34px;margin:0;background:none;cursor:pointer}
+#level::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--water) var(--p,0%),#cfdbe2 0)}#level::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--water) var(--p,0%),#cfdbe2 0)}
+#level::-webkit-slider-thumb{appearance:none;width:22px;height:22px;margin-top:-7px;background:#fff;border:3px solid var(--river);border-radius:50%}#level::-moz-range-thumb{width:16px;height:16px;background:#fff;border:3px solid var(--river);border-radius:50%}
+.river i{position:absolute;bottom:0;transform:translateX(-50%);font-style:normal;font-size:.8125rem;line-height:1.3;color:var(--soft);white-space:nowrap}.river i::before{content:"";position:absolute;left:50%;bottom:100%;height:6px;border-left:1px solid #8ea1ae}
+#jumps{display:flex;border:1px solid #8ea1ae;border-radius:var(--r);overflow:hidden}#jumps button{border:0;background:#fff;padding:4px 14px;min-height:46px;line-height:1.2;font-weight:600;font-size:.9375rem}#jumps button+button{border-left:1px solid var(--line)}#jumps small{display:block;font-weight:400;font-size:.8125rem;color:var(--soft)}#jumps button:hover{background:var(--mist)}#jumps button[aria-pressed=true]{background:var(--deep);color:#fff}#jumps button[aria-pressed=true] small{color:#d5e2ea}#jumps button:focus-visible{outline-offset:-3px}
+footer .small{grid-column:1/-1;margin:0}
+@media(max-width:1000px){footer{grid-template-columns:auto 1fr}#jumps{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr)}#jumps button{padding:4px 2px}}
+@media(max-width:760px){body{padding-bottom:58px}#say{top:16px;padding:12px 14px 10px;width:auto;max-width:calc(100vw - 100px)}#say strong{font-size:2rem}#what{font-size:1rem;margin-top:4px}#homes{font-size:.875rem;line-height:1.35;min-height:0;margin-top:2px}#tools{top:16px;flex-direction:column}#tools button+button{border-left:0;border-top:1px solid var(--line)}#tools .word{display:none}footer{gap:6px 16px;padding-top:10px}footer .small{font-size:.8125rem;line-height:1.35}#play{min-width:76px;padding:0 10px}}
+:fullscreen .topbar,:fullscreen footer .small{display:none}
 </style>
 </head>
 <body>
-<header><a href="./">FloodGuard</a><p>The Brazos valley from Rosenberg to Sugar Land</p><button id="full">Full screen</button></header>
-<main>
-  <div class="view" id="view"><video id="film" poster="valley/poster.webp" muted playsinline preload="auto" aria-label="3D model of the valley. The river rises from 8 ft to 55 ft and spreads over fields and neighborhoods."></video></div>
-  <p id="say"><strong id="ft">8 ft</strong><em id="what"></em></p>
+<header class="topbar"></header>
+<main id="stage">
+  <p id="say"><strong id="ft">8 ft</strong><span id="what">Below flood level</span><span id="homes"></span></p>
+  <div id="tools"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">&minus;</button><button id="reset" class="word">Reset view</button><button id="full" class="word">Full screen</button></div>
+  <p id="wait">Loading the valley…</p>
 </main>
 <footer>
-  <button id="play">Pause</button>
-  <input id="level" type="range" min="0" max="239" step="1" value="0" aria-label="River level at Richmond">
+  <button id="play" class="btn">Play</button>
+  <div class="river" id="river"><input id="level" type="range" min="8" max="56" step="0.1" value="8" aria-label="River level at Richmond, in feet"></div>
   <div id="jumps" role="group" aria-label="River level"></div>
-  <p>Heights are stretched 20 times so the low valley shows. Houses are markers, not true sizes. This shows land low enough to flood at each level, assuming levees hold. It is not a forecast.</p>
+  <p class="small">Drag to turn the model, scroll or pinch to zoom, pick a town to fly there. Heights are stretched 20 times, and buildings are markers. Water covers land the river could reach at each level if levees hold. This is not a forecast. Streets &copy; OpenStreetMap contributors.</p>
 </footer>
 <script type="module">
-// The film runs 0-8 s up to Harvey's level, holds 2 s, then runs back down. Frame f of the rise is at f / 30 s.
-const $ = id => document.getElementById(id), film = $("film"), FPS = 30, N = 239, HOLD = 2;
-const { names, levels, at } = await (await fetch("valley/track.json")).json(), tags = names.map(n => { const e = document.createElement("span"); e.textContent = n; $("view").append(e); return e; });
-const now = t => { const f = t * FPS; return Math.max(0, Math.min(N, f <= N + HOLD * FPS ? f : 2 * N + HOLD * FPS - f)); };
-const what = l => l >= 55 ? "Hurricane Harvey, 2017" : l >= 50 ? "Major flooding" : l >= 48 ? "Moderate flooding" : l >= 45 ? "Minor flooding" : "Below flood level";
-let W = 0, H = 0, held = matchMedia("(prefers-reduced-motion:reduce)").matches; new ResizeObserver(([e]) => { W = e.contentRect.width; H = e.contentRect.height; draw(film.currentTime); }).observe($("view"));
-const goals = [["Low river", 8], ["Minor flood", 45], ["Major flood", 50], ["Harvey", 55.2]].map(([t, l]) => { const b = document.createElement("button"), s = document.createElement("small"), f = levels.findIndex(v => v >= l - .01); s.textContent = `${l} ft`; b.append(t, s); b.onclick = () => { pause(); film.currentTime = f / FPS + .001; }; $("jumps").append(b); return { b, f }; });
-function draw(t) {
-  const f = now(t), i = Math.floor(f), j = Math.min(N, i + 1), k = f - i, l = levels[i];
-  tags.forEach((e, n) => { const [x, y] = at[i][n], [u, v] = at[j][n]; e.style.transform = `translate(${(x + (u - x) * k) * W}px,${(y + (v - y) * k) * H}px) translate(-50%,-50%)`; });
-  $("ft").textContent = `${l.toFixed(l < 40 ? 0 : 1).replace(/\.0$/, "")} ft`; $("what").textContent = what(l); $("level").value = i; $("level").style.setProperty("--p", `${i / N * 100}%`); $("level").setAttribute("aria-valuetext", `${l.toFixed(1)} ft, ${what(l)}`);
-  goals.forEach(g => g.b.setAttribute("aria-pressed", film.paused && Math.abs(i - g.f) < 2));
+import { header } from "./session.js";
+import { valley } from "./valley3d.js";
+const $ = id => document.getElementById(id), LO = 8, HI = 56, root = document.documentElement; header("valley.html");
+const JUMPS = [["Low", 8], ["Minor", 45], ["Major", 50], ["Harvey", 55.2]], what = l => l >= 55 ? "Hurricane Harvey's level, 2017" : l >= 50 ? "Major flooding" : l >= 48 ? "Moderate flooding" : l >= 45 ? "Minor flooding" : "Below flood level";
+let V = null, playing = false, now = Math.min(HI, Math.max(LO, +new URLSearchParams(location.search).get("level") || LO));
+const buttons = JUMPS.map(([t, l]) => { const b = document.createElement("button"), s = document.createElement("small"); s.textContent = `${l} ft`; b.append(t, s); b.onclick = () => { stop(); V?.setLevel(l, { animate: true }); }; $("jumps").append(b); return [b, l]; });
+for (const v of [8, 20, 30, 45, 50, 55.2]) { const i = document.createElement("i"), p = (v - LO) / (HI - LO); i.textContent = v; i.style.left = `calc(${p * 100}% + ${11 - p * 22}px)`; $("river").append(i); }
+function draw(l) {
+  l = Math.round(l * 10) / 10; now = l; const p = (l - LO) / (HI - LO) * 100, n = V?.homes(l); $("ft").textContent = `${l.toFixed(1).replace(/\.0$/, "")} ft`; $("what").textContent = what(l); $("what").classList.toggle("bad", l >= 45); $("level").value = l; $("level").style.setProperty("--p", `${p}%`); $("level").setAttribute("aria-valuetext", `${l.toFixed(1)} feet, ${what(l)}`);
+  $("homes").textContent = n == null ? "" : n ? `The river could reach ${n.toLocaleString("en-US")} buildings in this model, marked in red` : "The river stays in its banks here"; for (const [b, v] of buttons) b.setAttribute("aria-pressed", Math.abs(v - l) < .05);
 }
-const label = () => { $("play").textContent = film.paused ? "Play" : "Pause"; draw(film.currentTime); };
-const pause = () => { held = true; film.pause(); }, play = () => { held = false; film.play().catch(label); };
-const each = (_, m) => { draw(m.mediaTime); film.requestVideoFrameCallback(each); };
-if (film.requestVideoFrameCallback) film.requestVideoFrameCallback(each); else film.ontimeupdate = () => draw(film.currentTime);
-film.onplay = film.onpause = film.onseeked = label; film.onended = () => { film.currentTime = 0; play(); };
-$("play").onclick = () => film.paused ? play() : pause(); $("level").oninput = e => { pause(); film.currentTime = +e.target.value / FPS + .001; };
-$("full").hidden = !document.documentElement.requestFullscreen; $("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-document.onfullscreenchange = () => { $("full").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; };
-document.onvisibilitychange = () => document.hidden ? film.pause() : held || play();
-label(); // load the whole film first: then jumping to a level works on any server, and nothing stutters
-$("what").textContent = "Loading the film…";
-try { const r = await fetch("valley/valley.mp4"); if (!r.ok) throw Error(r.status); film.src = URL.createObjectURL(await r.blob()); label(); if (!held) play(); }
-catch { $("what").textContent = "The film didn't load. Refresh the page to try again."; }
+function stop() { playing = false; V?.stop(); $("play").textContent = "Play"; }
+async function play() {
+  playing = true; $("play").textContent = "Pause"; const run = (to, ms) => V.setLevel(to, { animate: Math.max(300, ms), linear: true }), pause = ms => new Promise(r => setTimeout(r, ms));
+  while (playing) { if (now < 40) if (!await run(40, (40 - now) * 60)) return; if (!await run(55.2, (55.2 - now) * 420)) return; await pause(1800); if (!playing) return; if (!await run(8, 5000)) return; await pause(900); }  // quick to 40 ft, slow where the valley floods
+}
+$("play").onclick = () => playing ? stop() : V && play(); $("level").oninput = e => { stop(); V?.ok ? V.setLevel(+e.target.value) : draw(+e.target.value); };
+$("in").onclick = () => V?.zoom(.7); $("out").onclick = () => V?.zoom(1.4); $("reset").onclick = () => V?.reset();
+$("full").hidden = !root.requestFullscreen; $("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen(); document.onfullscreenchange = () => $("full").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+draw(now);
+try { V = await valley($("stage"), { level: now, onlevel: draw, pad: innerWidth < 761 ? [0, -120] : [0, 0] }); window.V3 = V; $("wait").hidden = V.ok; if (!V.ok) { $("wait").textContent = "This browser can't draw the 3D model, so this is a still picture at 8.5 ft. The flood map shows every level."; $("tools").hidden = $("say").hidden = document.querySelector("footer").hidden = true; } draw(now); }
+catch (e) { console.error(e); $("wait").textContent = "The 3D model didn't load. Refresh the page to try again."; }
 </script>
 </body>
 </html>

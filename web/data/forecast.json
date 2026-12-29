@@ -1,99 +1,141 @@
 {
- "made": "2026-12-29T12:46-06:00",
+ "made": "2026-12-29T14:12-06:00",
  "river": {
   "level": 8.5,
-  "time": "2026-12-29T11:15:00.000-06:00"
+  "time": "2026-12-29T12:15:00.000-06:00"
  },
  "days": [
   {
    "day": "2026-12-30",
    "level": 8.5,
-   "low": 8.1,
-   "high": 8.7,
-   "start": 0.04,
+   "low": 7.9,
+   "high": 9.0,
+   "start": 0.03,
    "why": {
-    "Richmond's level now and lately": 0.74,
-    "River flow upstream": -0.71,
-    "Rain that already fell": -0.08,
-    "Rain in the forecast": -0.03
+    "Richmond's level now and lately": 0.99,
+    "River flow upstream": -0.96,
+    "Rain that already fell": -0.04,
+    "Rain in the forecast": -0.02
+   },
+   "votes": {
+    "ridge": 8.4,
+    "xgb": 8.4,
+    "net": 8.5,
+    "runoff": 8.5
    }
   },
   {
    "day": "2026-12-31",
-   "level": 8.4,
+   "level": 8.5,
    "low": 7.7,
-   "high": 8.9,
-   "start": 0.16,
+   "high": 9.2,
+   "start": -0.08,
    "why": {
-    "Richmond's level now and lately": 1.7,
-    "River flow upstream": -1.57,
-    "Rain that already fell": -0.26,
-    "Rain in the forecast": -0.14
+    "Richmond's level now and lately": 1.88,
+    "River flow upstream": -1.62,
+    "Rain that already fell": -0.1,
+    "Rain in the forecast": -0.07
+   },
+   "votes": {
+    "ridge": 8.4,
+    "xgb": 8.4,
+    "net": 8.7,
+    "runoff": 8.4
    }
   },
   {
    "day": "2027-01-01",
-   "level": 8.3,
-   "low": 7.2,
-   "high": 9.0,
-   "start": 0.3,
+   "level": 8.5,
+   "low": 7.3,
+   "high": 9.3,
+   "start": -0.19,
    "why": {
-    "Richmond's level now and lately": 2.37,
-    "River flow upstream": -2.1,
-    "Rain that already fell": -0.43,
-    "Rain in the forecast": -0.39
+    "Richmond's level now and lately": 2.73,
+    "River flow upstream": -2.15,
+    "Rain that already fell": -0.18,
+    "Rain in the forecast": -0.25
+   },
+   "votes": {
+    "ridge": 8.3,
+    "xgb": 8.4,
+    "net": 8.5,
+    "runoff": 8.4
    }
   },
   {
    "day": "2027-01-02",
-   "level": 8.1,
-   "low": 6.9,
-   "high": 9.0,
-   "start": 0.43,
+   "level": 8.6,
+   "low": 7.2,
+   "high": 9.6,
+   "start": -0.33,
    "why": {
-    "Richmond's level now and lately": 2.85,
-    "River flow upstream": -2.38,
-    "Rain that already fell": -0.58,
-    "Rain in the forecast": -0.74
+    "Richmond's level now and lately": 3.25,
+    "River flow upstream": -2.25,
+    "Rain that already fell": -0.15,
+    "Rain in the forecast": -0.45
+   },
+   "votes": {
+    "ridge": 8.2,
+    "xgb": 8.4,
+    "net": 9.0,
+    "runoff": 8.3
    }
   },
   {
    "day": "2027-01-03",
-   "level": 7.9,
-   "low": 6.2,
-   "high": 9.0,
-   "start": 0.56,
+   "level": 8.6,
+   "low": 7.1,
+   "high": 9.7,
+   "start": -0.22,
    "why": {
-    "Richmond's level now and lately": 3.04,
-    "River flow upstream": -2.42,
-    "Rain that already fell": -0.62,
-    "Rain in the forecast": -1.16
+    "Richmond's level now and lately": 3.44,
+    "River flow upstream": -2.18,
+    "Rain that already fell": -0.22,
+    "Rain in the forecast": -0.73
+   },
+   "votes": {
+    "ridge": 8.1,
+    "xgb": 8.4,
+    "net": 9.1,
+    "runoff": 8.4
    }
   },
   {
    "day": "2027-01-04",
-   "level": 8.0,
-   "low": 6.2,
-   "high": 9.1,
-   "start": 0.65,
+   "level": 8.6,
+   "low": 7.0,
+   "high": 9.9,
+   "start": -0.17,
    "why": {
-    "Richmond's level now and lately": 3.05,
-    "River flow upstream": -2.3,
-    "Rain that already fell": -0.54,
-    "Rain in the forecast": -1.41
+    "Richmond's level now and lately": 3.75,
+    "River flow upstream": -2.28,
+    "Rain that already fell": -0.17,
+    "Rain in the forecast": -1.02
+   },
+   "votes": {
+    "ridge": 8.5,
+    "xgb": 8.4,
+    "net": 9.0,
+    "runoff": 8.5
    }
   },
   {
    "day": "2027-01-05",
-   "level": 7.7,
-   "low": 6.0,
-   "high": 9.3,
-   "start": 0.73,
+   "level": 8.8,
+   "low": 7.1,
+   "high": 10.4,
+   "start": -0.18,
    "why": {
-    "Richmond's level now and lately": 3.07,
-    "River flow upstream": -2.29,
-    "Rain that already fell": -0.31,
-    "Rain in the forecast": -1.98
+    "Richmond's level now and lately": 3.85,
+    "River flow upstream": -2.1,
+    "Rain that already fell": -0.08,
+    "Rain in the forecast": -1.14
+   },
+   "votes": {
+    "ridge": 8.8,
+    "xgb": 8.3,
+    "net": 9.4,
+    "runoff": 9.1
    }
   }
  ],
@@ -158,11 +200,11 @@
     580
    ],
    "bryan": [
-    401,
+    408,
     417
    ],
    "cameron": [
-    218,
+    220,
     219
    ],
    "highbank": [
@@ -176,41 +218,49 @@
    "yegua": [
     0,
     0
+   ],
+   "waco": [
+    71,
+    88
+   ],
+   "easterly": [
+    17,
+    17
    ]
   }
  },
  "chance": [
   [
    12,
-   0.019
+   0.035
   ],
   [
    13,
-   0.009
+   0.018
   ],
   [
    14,
-   0.005
+   0.009
   ],
   [
    15,
-   0.002
+   0.005
   ],
   [
    16,
-   0.001
+   0.003
   ],
   [
    17,
-   0.001
+   0.002
   ],
   [
    18,
-   0.0
+   0.001
   ],
   [
    19,
-   0.0
+   0.001
   ],
   [
    20,
@@ -364,27 +414,27 @@
  "sources": [
   {
    "name": "Open-Meteo",
-   "what": "Rain at 14 places, past 60 days and next 7",
-   "n": 952,
-   "time": "2026-12-29T12:46-06:00"
+   "what": "Rain at 14 places, past 92 days and next 7",
+   "n": 1400,
+   "time": "2026-12-29T14:12-06:00"
   },
   {
    "name": "USGS river gauges",
-   "what": "Height and flow at seven gauges",
-   "n": 488,
-   "time": "2026-12-29T11:15:00.000-06:00"
+   "what": "Height and flow at 9 gauges",
+   "n": 930,
+   "time": "2026-12-29T12:15:00.000-06:00"
   }
  ],
  "checks": [
   {
    "name": "All river gauges reported",
    "ok": true,
-   "text": "7 of 7 sent a reading in the last two days"
+   "text": "9 of 9 sent a reading in the last two days"
   },
   {
    "name": "Forecast is physically possible",
    "ok": true,
-   "text": "Biggest one-day change is 0.3 ft"
+   "text": "Biggest one-day change is 0.2 ft"
   },
   {
    "name": "Conditions look like its training",
@@ -394,7 +444,7 @@
   {
    "name": "Agrees with the Weather Service",
    "ok": true,
-   "text": "Peaks are 0.1 ft apart"
+   "text": "Peaks are 0.2 ft apart"
   }
  ]
 }

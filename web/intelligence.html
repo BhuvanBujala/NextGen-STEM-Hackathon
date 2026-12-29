@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How FloodGuard works</title>
+<meta name="description" content="What FloodGuard reads, how it predicts the Brazos River, and how often it has been right.">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="intelligence.css">
+</head>
+<body>
+<header class="topbar"></header>
+<nav class="story" aria-label="On this page"><a href="#ai">The system</a><a href="#river">The river</a><a href="#week">This week</a><a href="#space">From space</a><a href="#training">Training</a><a href="#record">Track record</a><a href="#limits">Limits</a></nav>
+<main>
+<section id="ai" class="deep">
+  <div class="top"><h1>From rain upstream to a warning at your address</h1><p id="ran"></p></div>
+  <div class="graph" id="graph"><svg class="wires" aria-hidden="true"></svg></div>
+  <div class="about" id="about" aria-live="polite"></div>
+</section>
+
+<section id="river">
+  <div class="top"><h2 id="rivertitle">Water at Waco takes days to reach Richmond</h2><p>That head start is why a warning can come early. A thicker line means more flow. Pick a gauge to see when its water gets here.</p></div>
+  <div class="rivermap" id="rivermap"></div>
+  <p class="answer" id="rivernote" aria-live="polite"></p>
+</section>
+
+<section id="week" class="mist">
+  <div class="top"><h2 id="weektitle">This week's forecast</h2><p>The line is the forecast. The band is where the river should stay 95% of the time.</p></div>
+  <div class="week">
+    <figure><div class="plot" id="forecast"></div><figcaption class="key" id="forecastkey"></figcaption></figure>
+    <div class="why"><h3 id="whytitle">Why this level?</h3><div class="seg" id="days" role="group" aria-label="Forecast day"></div><div class="plot" id="waterfall"></div><div class="key" id="votekey"></div><p class="small" id="whynote"></p></div>
+  </div>
+</section>
+
+<section id="space" class="deep">
+  <div class="film">
+    <video id="film" muted loop playsinline preload="none" poster="space/pass.webp" aria-label="A radar satellite passes over the Fort Bend valley. Behind its beam the cloud clears and the flood water of August 30, 2017 shows in blue."></video>
+    <div><h2>Radar finds flood water through cloud, day or night</h2>
+      <p>Floods come with cloud, and cloud blocks a normal camera. Sentinel-1 sends its own radio waves. Smooth water bounces them away, so water shows dark.</p>
+      <p class="small">The film shows real ground and the real radar picture from August 30, 2017, during Harvey. Heights are stretched 20 times and the satellite is not to scale.</p>
+      <button class="btn quiet dark" id="filmbtn" type="button">Pause film</button></div>
+  </div>
+  <div class="compare">
+    <figure><div class="swipe" id="swipe"></div><figcaption id="swipenote"></figcaption></figure>
+    <div><h3 id="landtitle">How much land was under water</h3><div class="floods" id="floods" role="group" aria-label="Past flood to compare"></div>
+      <h3>Compare it with</h3><div class="seg" id="right" role="group" aria-label="Picture on the right"></div>
+      <figure class="clouds"><img id="goes" alt="" hidden><figcaption id="goesnote">Looking for the newest cloud picture.</figcaption></figure></div>
+  </div>
+</section>
+
+<section id="training">
+  <div class="top"><h2>Tested only on years it had never seen</h2><p>A model can look good by memorizing. So each test year is hidden while it learns, then predicted from scratch.</p></div>
+  <ol class="flow" id="flow"></ol>
+  <div class="two wide">
+    <figure><h3 id="foldtitle">Six rounds, a different set of years hidden each time</h3><div class="years" id="years"></div><p class="small" id="foldnote"></p></figure>
+    <figure id="blendbox"><h3 id="blendtitle"></h3><div class="plot" id="blend"></div><p class="key" id="blendkey"></p></figure>
+  </div>
+  <div class="others" id="others"></div>
+</section>
+
+<section id="record" class="mist">
+  <div class="top"><h2 id="recordtitle">How often is it right?</h2><p id="recordlead"></p></div>
+  <div class="two" id="pair1"><figure class="card" id="c-within"></figure><figure class="card" id="c-miss"></figure></div>
+  <div class="card hind" id="hind"><div id="gridbox"></div><figure id="explore"></figure></div>
+  <div class="three" id="trio"><figure class="card" id="c-rel"></figure><figure class="card" id="c-roc"></figure><figure class="card" id="c-cover"></figure></div>
+  <div class="three" id="trio2"><figure class="card" id="c-scatter"></figure><figure class="card" id="c-pass"></figure><figure class="card" id="c-depth"></figure></div>
+  <details id="scores"><summary>All scores as tables</summary><div id="tables"></div></details>
+</section>
+
+<section id="limits">
+  <div class="two">
+    <div><h2>Checks on this forecast</h2><p class="small">These run by themselves every time. If the river gauge is down or its reading is old, the last forecast stays up and shows its age.</p><ul class="checks" id="checks"></ul></div>
+    <div><h2>When not to trust it</h2><ul class="limits" id="limitlist">
+      <li id="extreme" hidden></li>
+      <li><strong>Behind levees.</strong> We assume they hold.</li>
+      <li><strong>For one building.</strong> Each map square is about 30 m wide. Your floor may be higher or lower than the ground around it.</li>
+      <li><strong>In towns and under trees.</strong> Radar can't see water well there, so the map is checked less closely.</li>
+      <li><strong>For creeks and storm drains.</strong> They can flood when the Brazos doesn't.</li>
+      <li><strong>As an official warning.</strong> FloodGuard is a student research prototype. No agency has reviewed it. For warnings and evacuation orders, follow the <a href="https://water.noaa.gov/gauges/rmot2">National Weather Service</a> and <a href="https://www.fbcoem.org/">Fort Bend County</a>.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section id="software" class="deep">
+  <div class="top"><h2>What it is built on</h2><p>Our own trained models, with no chatbot and no paid service. <a href="https://github.com/BhuvanBujala/NextGen-STEM-Hackathon">See the code on GitHub</a>.</p></div>
+  <div class="stack" id="stack"></div>
+</section>
+</main>
+<footer class="credits small"><p><strong>Data sources.</strong> Weather from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). River levels from USGS and the National Weather Service. River line from USGS NLDI. Terrain from USGS 3DEP, flood profile from FEMA, levees from the US Army Corps of Engineers. Harvey water marks from <a href="https://doi.org/10.5066/F7VH5N3N">USGS</a>. Modified Copernicus Sentinel data via Microsoft Planetary Computer. Weather satellite images from NOAA GOES-East via NASA GIBS. Land cover from ESA WorldCover. Buildings from FEMA USA Structures. Vulnerability from CDC/ATSDR SVI 2022. Roads and places © OpenStreetMap contributors. Address search by Nominatim, which receives what you type.</p></footer>
+<div class="tip" id="tip" role="status" hidden></div>
+<script src="adapters.js"></script>
+<script type="module" src="ai.js"></script>
+</body>
+</html>

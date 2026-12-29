@@ -1,185 +1,349 @@
-/* The "How the AI works" section: everything here is drawn from the latest run's own numbers. */
-const $ = id => document.getElementById(id), n = v => Math.round(v).toLocaleString("en-US"), pc = v => `${Math.round(v * 100)}%`;
-const ft = v => `${(+v).toFixed(1).replace(/\.0$/, "")} ft`, el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
-const date = (d, o) => new Date(`${d.slice(0, 10)}T12:00`).toLocaleDateString("en-US", o), NONE = 255, TZ = "America/Chicago";
-const when = d => new Date(d).toLocaleString("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const onDay = (d, month = "long") => new Date(d).toLocaleDateString("en-US", { timeZone: TZ, month, day: "numeric" });
+/* "How it works": every number here is read from the latest forecast, the satellite job or the test results. Missing data hides its part. */
+import { header } from "./session.js";
+header("intelligence.html");
+const $ = id => document.getElementById(id), TZ = "America/Chicago", CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const n = v => Math.round(v).toLocaleString("en-US"), pc = (v, d = 0) => `${(v * 100).toFixed(d).replace(/\.0$/, "")}%`, one = v => (+v).toFixed(1), ft = v => `${one(v).replace(/\.0$/, "")} ft`, sg = v => Math.abs(v) < .05 ? "0" : `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(1)}`;
+const el = (t, x, c, kids = []) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; e.append(...kids); return e; };
+const day = (d, o = { month: "short", day: "numeric" }) => new Date(`${d.slice(0, 10)}T12:00`).toLocaleDateString("en-US", o), stamp = (d, o = { month: "long", day: "numeric" }) => new Date(d).toLocaleDateString("en-US", { timeZone: TZ, ...o });
+const FULL = { month: "long", day: "numeric", year: "numeric" }, SHORT = { month: "short", day: "numeric", year: "numeric" };
 const ago = d => { const m = Math.max(0, Math.round((Date.now() - new Date(d)) / 6e4)); return m < 2 ? "just now" : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} days ago`; };
-const table = (id, head, rows, foot) => {
-  const tr = (cells, t) => { const r = el("tr"); r.append(...cells.map(c => el(t, c))); return r; }, h = el("thead"), b = el("tbody"); h.append(tr(head, "th")); b.append(...rows.map(r => tr(r, "td")));
-  if (foot) { const r = el("tr"), c = el("td", foot); c.colSpan = head.length; r.append(c); b.append(r); } $(id).replaceChildren(h, b);
-};
-let picked = 0, acres = null, view = "color", satNow = null, shotRun = 0, goes = null;
+const WORD = ["zero", "one", "two", "three", "four", "five", "six", "seven"], list = a => a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`, sure = p => p < .01 ? "Under 1%" : p > .99 ? "Over 99%" : pc(p), sum = a => a.reduce((x, y) => x + y, 0);
+const C = { ink: "#10212e", soft: "#4b5f6e", grid: "#dde5ea", river: "#0b5688", water: "#2a86bf", shallow: "#8fc3df", gray: "#7d8f9b", alert: "#a8261d", ramp: ["#0b5688", "#2a86bf", "#5aa6d0", "#83bbdc"], votes: { ridge: "#c4702b", xgb: "#0b5688", net: "#8a63b8", runoff: "#2f9e8f" } };
+const VOTE = { ridge: "Straight-line trends", xgb: "Decision trees", net: "Neural networks", runoff: "Soil and runoff" };
 
-/* ---------- what the models read and said ---------- */
-function reads(f, official, sat) {
-  const src = k => f?.sources?.find(s => s.name.startsWith(k)), om = src("Open-Meteo"), us = src("USGS"), L = [];
-  const count = s => s?.n ? `${n(s.n)} readings` : "", t = d => d ? `Read ${ago(d)}` : "Not available";
-  L.push(["Open-Meteo weather", om?.what ?? "Past and forecast rain along the river", om ? t(om.time) : t(f?.made), count(om)]);
-  L.push(["USGS river gauges", us?.what ?? "Height and flow at seven gauges", us?.time ?? f?.river?.time ? `Measured ${ago(us?.time ?? f.river.time)}` : "Not available", count(us)]);
-  L.push(["National Weather Service", "The official river forecast, to compare with ours", official?.length ? "Read when this page loaded" : "Not loading now", ""]);
-  L.push(["Sentinel-1 radar", "Sees water at night and through cloud", sat?.radar ? `Passed ${onDay(sat.radar.time, "short")}` : "Not available", ""]);
-  L.push(["Sentinel-2 camera", "Color photo from space", sat?.color ? `Passed ${onDay(sat.color.time, "short")}` : "Not available", ""]);
-  L.push(["GOES-East weather satellite", "Clouds over Texas, to look at. The models don't use it.", "New picture about every 10 min", ""]);
-  L.push(["Terrain, flood profile and levees", "USGS LiDAR, FEMA and the Army Corps of Engineers", "Built in ahead of time", ""]);
-  $("reads").replaceChildren(...L.map(([a, b, c, d]) => { const li = el("li"); li.append(el("strong", a), el("span", c, "t"), el("span", d ? `${b}. ${d}.` : b, "w")); return li; }));
-}
-function chanceOf(f, level) { const c = f?.chance?.find(x => x[0] === Math.round(level)); return c ? c[1] : null; }
-const sure = p => p < .01 ? "Under 1%" : p > .99 ? "Over 99%" : pc(p);
-function models(f, now, minor, sat) {
-  const peak = f ? Math.max(now ?? 0, ...f.days.map(d => d.level)) : null, p = now >= minor ? 1 : chanceOf(f, minor), r = sat?.radar;
-  const L = [["River forecast", "The highest the Brazos should get at Richmond in seven days", peak == null ? "No data" : ft(peak)],
-    ["Flood chance", `The chance it reaches flood level, ${ft(minor)}, in seven days`, p == null ? "No data" : now >= minor ? "Flooding now" : sure(p)],
-    ["Flood map", "Land likely to flood if the river reaches 50 ft, a major flood", acres == null ? "No data" : `${n(Math.round(acres / 100) * 100)} acres`],
-    ["Satellite spotter", r ? `New water in the ${onDay(r.time)} radar pass. It can include wet fields and ponds, so it doesn't always mean flooding.` : "The latest radar pass isn't available.", r ? `${n(r.new_acres)} acres` : "No data"]];
-  $("models").replaceChildren(...L.map(([a, b, v]) => { const li = el("li"), h = el("strong", a); h.prepend(el("b", "AI", "ai")); li.append(h, el("span", v, "big"), el("span", b)); return li; }));
-}
-
-/* Upstream to downstream. rain: which rain group sits there. */
-const RIVER = [["highbank", "Highbank", "waco", "Rain near Waco"], ["cameron", "Little River", "little", "Rain nearby", 1], ["bryan", "Bryan", "bryan", "Rain nearby"], ["yegua", "Yegua Creek", null, "", 1], ["hempstead", "Hempstead", "hempstead", "Rain nearby"], ["navasota", "Navasota River", null, "", 1], ["richmond", "Richmond", "richmond", "Rain nearby"]];
-function basin(f) {
-  const r = f?.read; if (!r?.flow || !r?.rain) return $("basin").replaceChildren(el("li", "The latest river readings aren't available."));
-  $("basin").replaceChildren(...RIVER.map(([g, name, rain, label, trib]) => {
-    const [now, before] = r.flow[g], w = Math.max(2, Math.min(44, Math.sqrt(now) / 4 + 2)), li = el("li", null, trib ? "trib" : ""), b = el("div", null, "flow"), i = el("i"); i.style.height = `${w}px`; i.style.setProperty("--w", `${w}px`); b.append(i);
-    const c = now - before, d = Math.abs(c) < Math.max(5, before * .05) ? "steady" : c > 0 ? "rising" : "falling";
-    li.append(b, el("strong", name), el("span", `${n(now)} cubic ft per second, ${d}`), el("span", rain ? `${label}: ${r.rain[rain].toFixed(1)} in this week` : "Joins the Brazos")); return li;
-  }));
-}
-
-function days(f, official, now, minor) {
-  if (!f) { $("days").replaceChildren(); $("reasons").textContent = "The latest forecast isn't available."; $("chart").replaceChildren(); $("key").replaceChildren(); return; }
-  $("days").replaceChildren(...f.days.map((d, i) => {
-    const b = el("button"), r = f.rain.find(x => x.day === d.day); b.setAttribute("aria-pressed", i === picked);
-    b.append(`${date(d.day, { weekday: "short" })} ${date(d.day, { day: "numeric" })}`, el("strong", ft(d.level)), el("small", r?.inches >= .05 ? `${r.inches.toFixed(1)} in rain here` : "No rain here")); b.onclick = () => { picked = i; days(f, official, now, minor); $("days").children[i].focus(); }; return b;
-  }));
-  chart(f, official, now, minor); reasons(f);
-}
-function chart(f, official, now, minor) {
-  const x = i => 44 + i * 72, y = v => 244 - Math.min(v, 60) / 60 * 226, L = [now, ...f.days.map(d => d.level)], P = a => a.map(q => q.map(v => v.toFixed(1)).join(" ")).join("L");
-  let s = [0, 15, 30, 60].map(v => `<path d="M44 ${y(v)}H552" stroke="#c9d6dd"/><text x="36" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("");
-  s += `<path d="M44 ${y(minor)}H552" stroke="#b3261e" stroke-width="2"/><text x="36" y="${y(minor) + 4}" text-anchor="end">${minor}</text><text x="552" y="${y(minor) - 7}" text-anchor="end">Flooding starts</text>`;
-  s += `<path d="M${P([[x(0), y(now)], ...f.days.map((d, i) => [x(i + 1), y(d.high)]), ...f.days.map((d, i) => [x(i + 1), y(d.low)]).reverse()])}Z" fill="#74b5d8" opacity=".55"/><path d="M${P(L.map((v, i) => [x(i), y(v)]))}" fill="none" stroke="#07528f" stroke-width="3.5"/>`;
-  const t0 = +new Date(`${f.rain[0].day}T12:00`), o = official.map(q => [x(Math.max(0, (new Date(q.time) - t0) / 864e5)), y(q.level)]).filter(q => q[0] <= 552);
-  if (o.length) s += `<path d="M${P(o)}" fill="none" stroke="#0e2230" stroke-width="2" stroke-dasharray="7 4"/>`;
-  s += `<circle cx="${x(picked + 1)}" cy="${y(f.days[picked].level)}" r="7" fill="#ffd23f" stroke="#0e2230" stroke-width="2.5"/>`;
-  s += ["Today", ...f.days.map(d => date(d.day, { weekday: "short" }))].map((t, i) => `<text x="${x(i)}" y="268" text-anchor="middle">${t}</text>`).join("");
-  $("chart").innerHTML = s; $("chart").setAttribute("aria-label", `AI river forecast: ${f.days.map(d => `${date(d.day, { month: "short", day: "numeric" })} ${ft(d.level)}`).join(", ")}`);
-  const k = (c, st, t) => { const e = el("span"), i = el("i"); i.style.borderColor = c; i.style.borderTopStyle = st; e.append(i, t); return e; };
-  $("key").replaceChildren(k("#07528f", "solid", "AI forecast in ft, usual range shaded"), ...(o.length ? [k("#0e2230", "dashed", "National Weather Service")] : []));
-}
-function reasons(f) {
-  const d = f.days[picked], box = $("reasons"), name = date(d.day, { weekday: "long" }); if (!d.why) return box.replaceChildren();
-  const W = Object.entries(d.why).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), mx = Math.max(2, ...W.map(w => Math.abs(w[1]))), sg = v => Math.abs(v) < .05 ? "0 ft" : `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(1)} ft`;
-  const change = d.level - f.river.level;
-  box.replaceChildren(el("h4", `Why ${ft(d.level)} on ${name}?`),
-    el("p", `The river is at ${ft(f.river.level)}. ${Math.abs(change) < .15 ? "The model expects almost no change." : `The model expects it to ${change > 0 ? "rise" : "fall"} about ${ft(Math.abs(change))}.`} Here is what pushed that number up or down, compared with an average day:`),
-    ...W.map(([t, v]) => { const r = el("div", null, "push"), k = el("div", null, "track"), i = el("i", null, v < 0 ? "down" : ""), w = Math.abs(v) / mx * 50; i.style.width = `${w}%`; i.style.left = v < 0 ? `${50 - w}%` : "50%"; k.append(i); r.append(el("span", t), el("span", sg(v)), k); return r; }),
-    el("p", `The model predicts how much the river will change. On an average day that is ${sg(d.start)}, and these pushes add to it. Small gaps are rounding.`));
-}
-
-/* ---------- satellite pictures ---------- */
-const GIBS = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi";
-const goesUrl = (t, w, h) => `${GIBS}?${new URLSearchParams({ SERVICE: "WMS", VERSION: "1.1.1", REQUEST: "GetMap", LAYERS: "GOES-East_ABI_GeoColor", STYLES: "", SRS: "EPSG:4326", BBOX: "-103,25,-91,35.56", WIDTH: w, HEIGHT: h, FORMAT: "image/jpeg", TIME: t })}`;
-function picture(url, cors) { return new Promise((ok, no) => { const i = new Image(), t = setTimeout(() => { i.src = ""; no(new Error("slow")); }, 12000); if (cors) i.crossOrigin = "anonymous"; i.onload = () => { clearTimeout(t); ok(i); }; i.onerror = () => { clearTimeout(t); no(new Error("failed")); }; i.src = url; }); }
-/** NASA answers "OK" with an all-black picture for times it doesn't have yet, so look at a small copy first. */
-async function hasPicture(t) {
-  const i = await picture(goesUrl(t, 60, 53), true), c = document.createElement("canvas"); c.width = 60; c.height = 53; const x = c.getContext("2d"); x.drawImage(i, 0, 0);
-  const d = x.getImageData(0, 0, 60, 53).data; let lit = 0; for (let p = 0; p < d.length; p += 4) if (d[p] + d[p + 1] + d[p + 2] > 24) lit++; return lit > 160;
-}
-async function newestGoes() {
-  if (goes && Date.now() - goes.at < 6e5) return goes.time;
-  const step = 6e5, first = Math.floor((Date.now() - 24e5) / step) * step;
-  for (let k = 0; k < 18; k += 3) {  // three at a time, newest wins
-    const T = [0, 1, 2].map(j => new Date(first - (k + j) * step).toISOString().slice(0, 19) + "Z"), R = await Promise.all(T.map(t => hasPicture(t).catch(() => false))), j = R.indexOf(true);
-    if (j >= 0) { goes = { time: T[j], at: Date.now() }; return T[j]; }
-  }
-  throw new Error("no picture");
-}
-async function show(v) {
-  view = v; const run = ++shotRun, img = $("spaceimg"), top = $("spacetop"), say = t => { if (run === shotRun) $("spacetext").textContent = t; }, s = satNow;
-  [...$("spacepick").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
-  const put = (src, alt, over) => { if (run !== shotRun) return; img.crossOrigin = "anonymous"; img.src = src; img.alt = alt; img.hidden = false; top.hidden = !over; if (over) top.src = over; };
-  const none = t => { if (run !== shotRun) return; img.hidden = top.hidden = true; img.removeAttribute("src"); say(t); }, file = (name, t) => `${Adapters.file(name)}?t=${encodeURIComponent(t)}`;
-  if (v === "color") {
-    if (!s?.color) return none("The latest color photo isn't available.");
-    put(file("color.jpg", s.color.time), "Color satellite photo of the Brazos River from Simonton to Thompsons"); say(`Sentinel-2 took this photo on ${when(s.color.time)}${s.color.cloud == null ? "" : `, with ${s.color.cloud < 1 ? "almost no" : `${s.color.cloud}%`} cloud`}. It is the newest clear photo, not a live view.`);
-  } else if (v === "radar") {
-    if (!s?.radar) return none("The latest radar pass isn't available.");
-    put(file("radar.jpg", s.radar.time), "Radar picture of the same area, with water marked by the AI", file("water.png", s.radar.time)); say(`Sentinel-1 made this radar picture on ${when(s.radar.time)}. The AI marked known water in blue and new water in red. New water can be a flood, a wet field or a pond. It is the newest pass, not a live view.`);
-  } else {
-    say("Looking for the newest picture…"); img.hidden = top.hidden = true;
-    try { const t = await newestGoes(); if (run !== shotRun) return; const u = goesUrl(t, 1200, 1056); await picture(u, true); if (run !== shotRun) return; put(u, "Weather satellite picture of clouds over Texas"); await img.decode(); say(`GOES-East took this picture of Texas ${ago(t)}, on ${when(t)}. It is the closest to live. It shows clouds and storms, but not flooding. At night it adds city lights.`); }
-    catch { none("The weather satellite picture isn't loading. Try again in a few minutes."); }
-  }
-}
-function space(sat) {
-  const old = satNow; satNow = sat; const P = [["color", "Color photo", sat?.color ? onDay(sat.color.time) : "Not available"], ["radar", "Radar water map", sat?.radar ? onDay(sat.radar.time) : "Not available"], ["goes", "Clouds over Texas", "Usually about an hour old"]];
-  const had = $("spacepick").contains(document.activeElement);
-  $("spacepick").replaceChildren(...P.map(([v, t, s]) => { const b = el("button", t); b.type = "button"; b.dataset.v = v; b.append(el("small", s)); b.setAttribute("aria-pressed", v === view); b.onclick = () => show(v); return b; }));
-  if (had) [...$("spacepick").children].find(b => b.dataset.v === view)?.focus();
-  if (!shotRun || JSON.stringify(old) !== JSON.stringify(sat)) show(view);
-}
-$("spaceimg").onerror = () => { if (!$("spaceimg").getAttribute("src")) return; $("spaceimg").hidden = $("spacetop").hidden = true; $("spacetext").textContent = "This picture isn't loading. Try another one."; };
-
-/* ---------- safety checks ---------- */
-function checks(f, sat) {
-  const L = (f?.checks ?? []).map(c => [c.ok, c.name, c.text]);
-  if (!f) L.push([false, "Forecast loaded", "Our forecast isn't loading, so there is nothing to check"]);
-  else {
-    const h = (Date.now() - new Date(f.made)) / 36e5; L.unshift([h <= 12, "Forecast is recent", `Made ${ago(f.made)}`]);
-    if (!f.checks) L.push([false, "Other checks", "This forecast came without its check results"]);
-  }
-  const t = sat?.radar?.time, d = t ? (Date.now() - new Date(t)) / 864e5 : null; L.push([d != null && d <= 14, "Satellite pass is recent", t ? `The newest radar pass is from ${onDay(t)}` : "No radar pass is available"]);
-  const icon = ok => {
-    const N = "http://www.w3.org/2000/svg", s = document.createElementNS(N, "svg"), p = document.createElementNS(N, "path"); s.setAttribute("viewBox", "0 0 22 22"); s.setAttribute("role", "img"); s.setAttribute("aria-label", ok ? "Passed" : "Needs care");
-    p.setAttribute("d", ok ? "M3 12l5 5L19 5" : "M11 2L21 20H1zM11 8v6M11 16.5v1.5"); p.setAttribute("fill", "none"); p.setAttribute("stroke", ok ? "#07528f" : "#b3261e"); p.setAttribute("stroke-width", ok ? 3.5 : 2.2); s.append(p); return s;
+/* ---------- drawing ---------- */
+const NS = "http://www.w3.org/2000/svg";
+/** Fills box with an SVG as wide as the box, redrawn when the width changes, so text keeps its size on a phone. draw(add, width) returns the height. */
+function plot(box, label, draw) {
+  box._ro?.disconnect(); let was = 0;
+  const go = () => {
+    const w = Math.round(box.clientWidth); if (!w || w === was) return; was = w; const s = document.createElementNS(NS, "svg");
+    const add = (t, a = {}, x, into = s) => { const e = document.createElementNS(NS, t); for (const k in a) if (a[k] != null) e.setAttribute(k, a[k]); if (x != null) e.textContent = x; into.append(e); return e; };
+    const h = draw(add, w, s); s.setAttribute("viewBox", `0 0 ${w} ${h}`); s.setAttribute("height", h); s.setAttribute("role", "group"); s.setAttribute("aria-label", typeof label === "function" ? label() : label); box.replaceChildren(s);
   };
-  $("checks").replaceChildren(...L.map(([ok, a, b]) => { const li = el("li"), x = el("div"); x.append(el("strong", ok ? a : `${a}: needs care`), el("span", b)); li.append(icon(ok), x); return li; }));
+  box._ro = new ResizeObserver(go); box._ro.observe(box); go();
+}
+const path = P => P.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join("");
+const scale = (a, b, c, d) => { const f = v => c + (v - a) / (b - a) * (d - c); f.inv = p => a + (p - c) / (d - c) * (b - a); return f; };
+const ticks = (a, b, k = 5) => { const r = (b - a) / k, m = 10 ** Math.floor(Math.log10(r)), s = [1, 2, 2.5, 5, 10].map(x => x * m).reduce((a, b) => Math.abs(Math.log(b / r)) < Math.abs(Math.log(a / r)) ? b : a), o = []; for (let v = Math.ceil(a / s - 1e-9) * s; v <= b + 1e-9; v += s) o.push(+v.toFixed(6)); return o; };
+/** One tooltip for the page. rows: [value, name, color] */
+function tip(x, y, head, rows) {
+  const t = $("tip"); if (head == null) { t.hidden = true; return; }
+  t.replaceChildren(el("strong", head), ...rows.filter(Boolean).map(([v, k, c]) => { const r = el("div"), i = el("i"); if (c) i.style.background = c; r.append(c ? i : "", el("b", v), el("span", k)); return r; })); t.hidden = false;
+  const b = t.getBoundingClientRect(); t.style.left = `${Math.max(8, Math.min(innerWidth - b.width - 8, x + 16))}px`; t.style.top = `${y - b.height - 14 < 8 ? y + 18 : y - b.height - 14}px`;
+}
+addEventListener("scroll", () => tip(), { passive: true });
+/** Hover and keyboard for marks: every mark says its own numbers. */
+function mark(e, head, rows) {
+  e.setAttribute("tabindex", 0); e.setAttribute("role", "img"); e.setAttribute("aria-label", `${head}: ${rows.filter(Boolean).map(r => `${r[1]} ${r[0]}`).join(", ")}`);
+  e.addEventListener("pointermove", v => tip(v.clientX, v.clientY, head, rows)); e.addEventListener("pointerleave", () => tip()); e.addEventListener("focus", () => { if (!e.matches(":focus-visible")) return; const b = e.getBoundingClientRect(); tip(b.x + b.width / 2, b.y, head, rows); }); e.addEventListener("blur", () => tip());
+}
+/** Vertical hairline that snaps to the nearest of xs. read(i) returns [head, rows]. Arrow keys move it. */
+function cross(add, s, xs, top, bottom, read, pick) {
+  const l = add("path", { stroke: C.ink, "stroke-width": 1, opacity: 0 }), r = add("rect", { x: Math.min(...xs) - 10, y: top, width: Math.max(...xs) - Math.min(...xs) + 20, height: bottom - top, fill: "transparent", tabindex: 0, role: "slider", "aria-label": "Read values along the chart, with the arrow keys", "aria-valuemin": 0, "aria-valuemax": xs.length - 1, "aria-valuenow": xs.length - 1 }); let at = xs.length - 1;
+  const show = (i, x, y) => { at = i; l.setAttribute("d", `M${xs[i]} ${top}V${bottom}`); l.setAttribute("opacity", .55); const [h, q] = read(i); r.setAttribute("aria-valuenow", i); r.setAttribute("aria-valuetext", `${h}: ${q.filter(Boolean).map(v => `${v[1]} ${v[0]}`).join(", ")}`); tip(x, y, h, q); }, off = () => { l.setAttribute("opacity", 0); tip(); };
+  const near = e => { const b = s.getBoundingClientRect(), x = e.clientX - b.x; return xs.reduce((m, v, i) => Math.abs(v - x) < Math.abs(xs[m] - x) ? i : m, 0); };
+  r.addEventListener("pointermove", e => show(near(e), e.clientX, e.clientY)); r.addEventListener("pointerleave", off); r.addEventListener("blur", off); r.addEventListener("click", e => pick?.(near(e)));
+  r.addEventListener("keydown", e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) { if (e.key === "Enter") pick?.(at); return; } e.preventDefault(); const i = Math.max(0, Math.min(xs.length - 1, at + d)), b = s.getBoundingClientRect(); show(i, b.x + xs[i], b.y + top + 30); }); r.style.touchAction = "pan-y"; return r;
+}
+const seg = (box, opts, now, pick) => box.replaceChildren(...opts.map(([v, t, s]) => { const b = el("button", t); b.type = "button"; if (s) b.append(el("small", s)); b.setAttribute("aria-pressed", v === now); b.onclick = () => { [...box.children].forEach(q => q.setAttribute("aria-pressed", q === b)); pick(v); }; return b; }));
+const key = (box, L) => box.replaceChildren(...L.filter(Boolean).map(([c, t, k]) => { const i = el("i", null, k || ""); i.style.setProperty("--c", c); return el("span", null, "", [i, t]); }));
+/** Chart card: the finding as its title, then the chart, then how to read it. */
+function card(id, title, how, draw, label, legend) { const f = $(id), p = el("div", null, "plot"); f.replaceChildren(el("h3", title), p); if (legend) { const k = el("p", null, "key"); key(k, legend); f.append(k); } if (how) f.append(el("p", how, "small")); plot(p, label ?? title, draw); return f; }
+const drop = id => $(id)?.remove(), quiet = p => p.catch(e => { console.warn(e.message); return null; });
+
+/* ---------- data ---------- */
+const own = f => fetch(`space/${f}`).then(r => { if (!r.ok) throw Error(`${r.status} ${f}`); return r.json(); });
+/** Daily average level at Richmond for the past two weeks. USGS runs an old and a new service: take whichever answers first. */
+const past = () => {
+  const d = t => new Date(t).toLocaleDateString("en-CA", { timeZone: TZ }), a = d(Date.now() - 15 * 864e5), b = d(Date.now()), get = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw Error(`${r.status} from USGS`); return r.json(); }, ok = L => { L = L.filter(v => v.level > -100).sort((x, y) => x.day < y.day ? -1 : 1); if (L.length < 3) throw Error("too few days"); return L; };
+  return Promise.any([get(`https://api.waterdata.usgs.gov/ogcapi/v0/collections/daily/items?${new URLSearchParams({ monitoring_location_id: "USGS-08114000", parameter_code: "00065", statistic_id: "00003", time: `${a}/${b}`, f: "json", limit: 50, skipGeometry: true })}`).then(j => ok(j.features.map(f => ({ day: f.properties.time.slice(0, 10), level: +f.properties.value })))),
+    get(`https://waterservices.usgs.gov/nwis/dv/?${new URLSearchParams({ format: "json", sites: "08114000", parameterCd: "00065", statCd: "00003", startDT: a, endDT: b })}`).then(j => ok(j.value.timeSeries[0].values[0].value.map(v => ({ day: v.dateTime.slice(0, 10), level: +v.value }))))]);
+};
+const [meta, fc, sat, sw, skill, riv, passes] = await Promise.all([Adapters.meta(), Adapters.forecast(), Adapters.satellite(), Adapters.software(), fetch(Adapters.file("skill.json")).then(r => { if (!r.ok) throw Error("no test results"); return r.json(); }), own("river.json"), own("passes.json")].map(quiet));
+const MINOR = meta?.categories?.minor ?? 45, peak = fc?.days.reduce((a, b) => b.level > a.level ? b : a), chanceAt = v => fc?.chance?.find(c => c[0] === v)?.[1], flood45 = fc ? fc.river.level >= MINOR ? 1 : chanceAt(MINOR) : null, src = k => fc?.sources?.find(s => s.name.startsWith(k));
+const R = skill?.river, leads = R?.leads, lead = L => leads?.find(x => x.lead === L);
+
+/* ---------- 1. the system ---------- */
+let acres = null;
+/** Acres the map marks as likely to flood, by river level. */
+async function land() {
+  const b = await createImageBitmap(await (await fetch(Adapters.file("flood.png"))).blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" }), [w, h] = [b.width, b.height], c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(b, 0, 0);
+  const d = x.getImageData(0, 0, w, h).data, H = new Float64Array(256); for (let p = 0; p < d.length; p += 4) if (d[p + 2] & 2 && !(d[p + 2] & 8)) H[d[p]]++;
+  const [W, S, E, N] = meta.bounds, a = (E - W) * 111320 * Math.cos((S + N) / 2 * Math.PI / 180) / w * (N - S) * 110850 / h / 4046.86; return v => sum([...H.slice(0, Math.min(254, Math.floor(v * meta.q)) + 1)]) * a;
+}
+const round = a => a < 1000 ? `${Math.round(a / 10) * 10}` : n(Math.round(a / 100) * 100);
+function nodes() {
+  const r = sat?.radar, c = sat?.color, gauges = fc ? Object.keys(fc.read.flow).length : 0, sumv = peak?.votes, S = skill, near = lead(1)?.real;
+  const N = [
+    ["rain", "s", "Rain", fc ? `${one(fc.upstream_rain)} in` : "No data", "due upstream in 7 days", fc && `Read ${ago(src("Open-Meteo")?.time ?? fc.made)}`, "Rain that fell, and rain still to come", "Rain upstream today is river level here in a few days, so this is the earliest sign of a flood.", fc && [[n(src("Open-Meteo")?.n ?? 0), src("Open-Meteo")?.what], [`${one(fc.rain.reduce((a, b) => a + b.inches, 0))} in`, "due at Richmond in the same days"]]],
+    ["gauge", "s", "River gauges", fc ? ft(fc.river.level) : "No data", "at Richmond now", fc && `Measured ${ago(fc.river.time)}`, "Height and flow, measured in the water", "Gauges run by the US Geological Survey show how much water is already on its way.", fc && [[gauges, "gauges read, from upstream to Richmond"], [`${n(fc.read.flow.richmond[0])}`, "cubic feet a second passing Richmond"], [n(src("USGS")?.n ?? 0), "readings used for this forecast"]]],
+    ["ground", "s", "Ground height", "30 m", "map squares", "Built in ahead of time", "Where water can and can't go", "Laser-scanned ground, FEMA's flood profile and the levees decide which land each river level can reach.", [["10 m", "ground detail used to trace the water"], ["150 km", "of river covered in Fort Bend County"]]],
+    ["radar", "s", "Radar satellite", r ? stamp(r.time, { month: "short", day: "numeric" }) : "No data", "newest pass", r && `Taken ${ago(r.time)}`, "A picture through cloud, day or night", "Sentinel-1 shows open water from space. We check for a new pass at every update.", r && [[stamp(r.time, SHORT), "newest radar pass"], c && [stamp(c.time, SHORT), "newest clear color photo"], [pc(r.seen), "of the area seen in that pass"]].filter(Boolean)],
+    ["river-m", "m", "River forecast", peak ? ft(peak.level) : "No data", peak && `highest, ${day(peak.day, { weekday: "short", month: "short", day: "numeric" })}`, fc && "7 days ahead", "How high will the river get?", "Four methods each predict the level. Their answers are blended by how well each did on past floods.", fc && [[`${ft(peak.low)} to ${ft(peak.high)}`, "range for that day"], ...(sumv ? Object.entries(sumv).map(([k, v]) => [ft(v), VOTE[k] ?? k]) : []), near && [pc(near.within2), "of days within 2 ft, one day ahead, in 2024 and 2025"]].filter(Boolean)],
+    ["chance", "m", "Flood chance", flood45 == null ? "No data" : flood45 === 1 ? "Now" : sure(flood45), `of reaching ${MINOR} ft`, "in 7 days", "How likely is a flood?", "It compares this forecast with every past one, and with what the river then did.", [fc && [ft(MINOR), "is where flooding starts at Richmond"], S?.flood?.bins && (b => b && [pc(b.happened), `how often it happened when it said about ${pc(b.said)}`])(S.flood.bins.find(b => b.said > .5 && b.said < .7))].filter(Boolean)],
+    ["map-m", "m", "Flood map", "…", "of land likely to flood this week", "at the highest level forecast", "Which land would flood?", "It learned from radar pictures of past floods which ground goes under at each river level.", [sw?.map && [n(sw.map.rows), `map squares learned from, in ${sw.map.images} radar pictures`], S?.map && [`${S.map.passes.filter(p => p.model > p.terrain).length} of ${S.map.passes.length}`, "past passes matched better than ground height alone"]].filter(Boolean)],
+    ["spot", "m", "Water spotter", r ? `${n(r.new_acres)} acres` : "No data", "of new water in that pass", "can include wet fields", "Is there water where there shouldn't be?", "It marks water in each new pass and compares it with dry weather. New water can be a flood, a wet field or a pond.", r && [[n(r.water_acres), "acres of usual water in the pass"], S?.spotter && [pc(S.spotter.water_found), "of open water found on land it never saw"], S?.spotter && [pc(S.spotter.false_alarm, 1), "of dry land wrongly marked"]].filter(Boolean)],
+    ["you", "o", "Your address", "Depth and chance", "and what to do next", "Open the flood map", "What you see first", "The level, the chance and the land come together for one spot: how deep, how likely, and what to do.", [], "map.html"],
+    ["out", "o", "The way out", "A dry route", "to a safer place", "Open evacuation routes", "When it is time to leave", "Roads that would be under water at the forecast level are left out of the route.", [], "evacuate.html"],
+    ["check", "o", "Second look", "Forecast against satellite", "after each pass", "See the pictures", "A check from space", "If the satellite sees water the forecast didn't expect, that is a reason for care.", [], "#space"]
+  ];
+  return N;
+}
+const EDGES = [["rain", "river-m"], ["gauge", "river-m"], ["ground", "map-m"], ["radar", "spot"], ["river-m", "chance"], ["river-m", "map-m"], ["chance", "you"], ["map-m", "you"], ["map-m", "out"], ["spot", "check"]];
+function graph() {
+  const g = $("graph"), s = g.querySelector("svg"), N = nodes(), by = {}; let on = "river-m";
+  $("ran").textContent = fc ? `Every three hours it reads the rain, the river and the satellites, and predicts the Brazos for ${fc.days.length} days. Last run: ${new Date(fc.made).toLocaleString("en-US", { timeZone: TZ, weekday: "long", hour: "numeric", minute: "2-digit" })}. Pick any step to see its numbers.` : "The latest forecast isn't loading, so the numbers below are missing. Try again in a few minutes.";
+  g.append(...["What comes in", "What it works out", "What you get"].map((t, i) => el("h2", t, `cap c${i}`)));
+  for (const [id, kind, name, big, line, age] of N) { const b = el("button", null, `node ${kind}`, [el("span", name, "nm"), el("strong", big), el("span", line ?? ""), el("small", age || "")]); b.type = "button"; b.dataset.id = id; b.onclick = () => pick(id); by[id] = b; g.append(b); }
+  const W = EDGES.map(([a, b]) => { const mk = c => { const p = document.createElementNS(NS, "path"); p.setAttribute("class", c); s.append(p); return p; }; return [a, b, mk("wire"), mk("pulse")]; });
+  const wire = () => { const o = g.getBoundingClientRect(); s.setAttribute("viewBox", `0 0 ${o.width} ${o.height}`); for (const [a, b, p, q] of W) { const A = by[a].getBoundingClientRect(), B = by[b].getBoundingClientRect(); let d; if (B.left >= A.right - 4) { const x = A.right - o.x, y = A.y + A.height / 2 - o.y, X = B.x - o.x, Y = B.y + B.height / 2 - o.y, m = (X - x) / 2; d = `M${x} ${y}C${x + m} ${y} ${X - m} ${Y} ${X} ${Y}`; } else { const x = A.x + A.width / 2 - o.x, y = A.bottom - o.y, X = B.x + B.width / 2 - o.x, Y = B.y - o.y, m = (Y - y) / 2; d = `M${x} ${y}C${x} ${y + m} ${X} ${Y - m} ${X} ${Y}`; } p.setAttribute("d", d); q.setAttribute("d", d); q.setAttribute("pathLength", 100); } };
+  const chain = id => { const S = new Set([id]); const walk = (v, i, j) => EDGES.forEach(e => { if (e[i] === v && !S.has(e[j])) { S.add(e[j]); walk(e[j], i, j); } }); walk(id, 1, 0); const up = new Set(S); walk(id, 0, 1); return [S, up]; };
+  function pick(id) {
+    on = id; const [S] = chain(id), x = N.find(v => v[0] === id); for (const k in by) { by[k].setAttribute("aria-pressed", k === id); by[k].classList.toggle("lit", S.has(k)); }
+    for (const [a, b, p, q] of W) { const l = S.has(a) && S.has(b); p.classList.toggle("lit", l); q.classList.toggle("lit", l); }
+    const t = el("div", null, "", [el("h3", x[6]), el("p", x[7])]); if (x[9]) { const a = el("a", x[5], "btn quiet dark"); a.href = x[9]; t.append(a); }
+    $("about").replaceChildren(t, el("dl", null, "", (x[8] || []).map(([v, k]) => el("div", null, "", [el("dt", k), el("dd", v)]))));
+  }
+  new ResizeObserver(wire).observe(g); document.fonts?.ready.then(wire); pick(on);
+  if (meta && fc) (window.requestIdleCallback ?? setTimeout)(() => land().then(f => { acres = f; const now = f(Math.max(fc.river.level, peak.level)), v = N.find(x => x[0] === "map-m"); by["map-m"].children[1].textContent = v[3] = now < 5 ? "0 acres" : `${round(now)} acres`; v[8].unshift(...[45, 50, 55].map(l => [`${round(f(l))} acres`, `likely to flood at ${l} ft`])); if (on === "map-m") pick(on); }).catch(() => { by["map-m"].children[1].textContent = "No data"; })); else by["map-m"].children[1].textContent = "No data";
 }
 
-/* ---------- training and test results ---------- */
-function trained(sw, meta) {
-  const ps = Object.values(meta.passes ?? {}), better = ps.filter(r => r.ai.iou > r.baseline.iou).length, rt = meta.river_test ?? {}, r = sw?.river, c = sw?.chance, m = sw?.map, w = sw?.water, on = k => sw?.trained?.[k] ? ` Trained ${date(sw.trained[k], { month: "short", day: "numeric", year: "numeric" })}.` : "";
-  const list = a => a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`;
-  table("trained", ["Model", "Learned from", "Tested on", "Result"], [
-    ["River forecast", `${r ? `${n(r.rows)} days` : "Years"} of rain, flow and river height${r?.years ? `, ${r.years[0]} to ${r.years[1]}` : ""}.${on("river")}`, "Years left out of training. For 2024 and 2025, with the weather forecasts available at the time.", rt[2] && rt[7] ? `When the river was high, it missed by ${ft(rt[2][0])} two days ahead and ${ft(rt[7][0])} seven days ahead.` : "See the table below."],
-    ["Flood chance", `${c ? `${n(c.days)} of` : ""} the river model's own past forecasts, and what the river then did.${on("chance")}`.replace(/^ the/, "The"), "Each year left out in turn.", c?.bins ? (b => b ? `When it said about ${pc(b.said)}, it happened ${pc(b.happened)} of the time.` : "See the table below.")(c.bins.find(b => b.lo === .5)) : "See the table below."],
-    ["Flood map", m ? `${n(m.rows)} map squares in ${m.images} radar images of ${m.floods ? `the ${list(m.floods)} floods` : "past floods"}, plus terrain.${on("map")}` : "Radar images of past floods, plus terrain.", "Each flood left out in turn. The map on this site never trained on Harvey.", ps.length ? `Closer to the satellite than terrain alone on ${better} of ${ps.length} passes.` : "Not available."],
-    ["Satellite spotter", w ? `${n(w.examples)} points of known water and dry land in ${w.images} radar images.${on("water")}` : "Known water and dry land in radar images.", "Land it had not seen.", w ? `Found ${pc(w.found)} of open water. It wrongly marked ${(w.false_alarm * 100).toFixed(1)}% of dry land as water.` : "Not available."]]);
-}
-function chanceTable(c) {
-  if (!c?.bins) return $("t-chance").replaceChildren(el("caption", "These results aren't loading."));
-  const say = v => v > 0 && v < .01 ? "Under 1%" : pc(v), f = c.flood45;
-  table("t-chance", ["Chance it gave", "How often it happened", "Cases"], c.bins.map(b => [b.lo === 0 ? `Under ${pc(b.hi)}` : b.hi >= 1 ? `${pc(b.lo)} or more` : `${pc(b.lo)} to ${pc(b.hi)}`, say(b.happened), n(b.n)]),
-    `Cases cover many river levels on ${n(c.days)} days.${f ? ` It still misses floods: it gave a 30% chance or more on only ${f.caught} of the ${f.caught + f.missed} days that came before a flood.` : ""}`);
-}
-function passes(meta) {
-  const ps = Object.entries(meta.passes ?? {}).sort(), top = Math.max(.4, Math.ceil(Math.max(...ps.flatMap(([, r]) => [r.ai.iou, r.baseline.iou]), 0) * 5) / 5), X = v => 130 + v / top * 290, ticks = Array.from({ length: Math.round(top / .2) + 1 }, (_, i) => i * .2);
-  $("passes").innerHTML = ticks.map(v => `<path d="M${X(v)} 8V300" stroke="#c9d6dd"/><text x="${X(v)}" y="320" text-anchor="middle">${pc(v)}</text>`).join("") + ps.map(([d, r], i) => { const y = 20 + i * 24.5, t = date(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`, { month: "short", day: "numeric", year: "numeric" }); return `<text x="0" y="${y + 4}">${t}</text><path d="M${X(r.baseline.iou)} ${y}H${X(r.ai.iou)}" stroke="#07528f" stroke-width="3"/><circle cx="${X(r.baseline.iou)}" cy="${y}" r="5" fill="#fff" stroke="#0e2230" stroke-width="2"/><circle cx="${X(r.ai.iou)}" cy="${y}" r="6" fill="#07528f"/>`; }).join("");
-  $("passes").setAttribute("aria-label", `Match with the satellite, terrain only then with AI: ${ps.map(([d, r]) => `${d} ${pc(r.baseline.iou)} then ${pc(r.ai.iou)}`).join("; ")}`);
-}
-function usgs(u) {
-  if (!u?.marks) return $("usgs").replaceChildren(el("p", "These results aren't loading."));
-  const [lo, hi] = [u.depth.low, u.depth.high], t = el("table"), b = el("tbody"); t.append(b);
-  const row = (a, c) => { const r = el("tr"); r.append(el("td", a), el("td", c)); b.append(r); };
-  row("Average miss in water height", ft(u.marks.miss)); row("Biggest miss", ft(u.marks.worst)); row("Harvey flooding our map found", pc(u.area.found)); row("Land we marked that USGS mapped as flooded", pc(u.area.right));
-  $("usgs").replaceChildren(el("p", `After Harvey, USGS measured how high the water got at ${u.marks.n} places in our area. We compared our water height with theirs. We never trained on their survey.`), t,
-    el("p", `Our depths often run shallow. In 8 of 10 places, the real depth was between ${ft(Math.abs(lo))} less and ${ft(hi)} more than ours. That is why the map gives a range.`));
+/* ---------- 2. the river ---------- */
+function river() {
+  if (!riv) return $("river").remove();
+  const G = riv.gauges, W = G.find(g => g.id === "waco"), H = G.at(-1), about = d => d < .75 ? "less than a day" : Math.round(d) === 1 ? "about 1 day" : `about ${Math.round(d)} days`, k = Math.cos(30.6 * Math.PI / 180), dx = (H.at[0] - W.at[0]) * k, dy = W.at[1] - H.at[1], q = Math.hypot(dx, dy), D = [dx / q, dy / q];
+  const uv = p => { const x = (p[0] - W.at[0]) * k, y = W.at[1] - p[1]; return [x * D[0] + y * D[1], -x * D[1] + y * D[0]]; }, flow = id => fc?.read.flow[id];
+  $("rivertitle").textContent = `Water passing Waco today reaches Richmond in ${about(W.days)}`;
+  const main = riv.line.map(uv), len = [0]; for (let i = 1; i < main.length; i++) len.push(len[i - 1] + Math.hypot(main[i][0] - main[i - 1][0], main[i][1] - main[i - 1][1]));
+  const at = km => { const t = len.at(-1) * (1 - km / W.km); let i = len.findIndex(v => v >= t); if (i < 1) i = 1; const f = (t - len[i - 1]) / (len[i] - len[i - 1] || 1); return [main[i - 1][0] + f * (main[i][0] - main[i - 1][0]), main[i - 1][1] + f * (main[i][1] - main[i - 1][1])]; };
+  const T = G.filter(g => g.days != null && !g.trib).sort((a, b) => a.km - b.km), kmAt = d => { const i = Math.max(1, T.findIndex(g => g.days >= d)), a = T[i - 1], b = T[i]; return a.km + (d - a.days) / (b.days - a.days) * (b.km - a.km); };
+  const trend = id => { const f = flow(id); if (!f) return ""; const c = f[0] - f[1]; return Math.abs(c) < Math.max(5, f[1] * .05) ? "steady" : c > 0 ? "rising" : "falling"; };
+  let on = "waco", anim;
+  function note() {
+    const g = G.find(x => x.id === on), f = flow(on), a = f && !f[0] ? `${g.name} has almost no flow today. ` : f ? `${g.name} is carrying ${n(f[0])} cubic feet a second and is ${trend(on)}${trend(on) === "steady" ? "" : `, from ${n(f[1])} three days ago`}. ` : "";
+    $("rivernote").textContent = a + (on === "richmond" ? `The river here is at ${fc ? ft(fc.river.level) : "an unknown level"}. Flooding starts at ${ft(MINOR)}.` : g.days != null ? `Water there now should reach Richmond around ${new Date(Date.now() + g.days * 864e5).toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric" })}, ${g.trib ? "first down its own channel, then the Brazos" : `after ${n(g.km / 1.609)} miles of river`}.` : "Its record shows no steady travel time to Richmond, so we don't give one.");
+  }
+  const box = $("rivermap");
+  plot(box, () => `Map of the Brazos from Waco to Richmond, turned so the river runs ${box.clientWidth < 640 ? "down" : "left to right"}. Travel time to Richmond: ${T.filter(g => g.days).map(g => `${g.name} ${about(g.days)}`).join(", ")}.`, (add, w, s) => {
+    cancelAnimationFrame(anim); const tall = w < 640, all = [...main, ...Object.values(riv.tribs).flat().map(uv), ...G.map(g => uv(g.at))], u1 = Math.max(...all.map(p => p[0])), v0 = Math.min(...all.map(p => p[1])), v1 = Math.max(...all.map(p => p[1]));
+    const pad = tall ? [28, 104, 40, 112] : [64, 110, 62, 70], S = tall ? Math.min(560 / u1, (w - pad[1] - pad[3]) / (v1 - v0)) : Math.min((w - pad[1] - pad[3]) / u1, 330 / (v1 - v0)), mid = tall ? pad[3] + (w - pad[1] - pad[3] - (v1 - v0) * S) / 2 : pad[3] + (w - pad[1] - pad[3] - u1 * S) / 2;
+    const X = ([u, v]) => tall ? [mid + (v1 - v) * S, pad[0] + u * S] : [mid + u * S, pad[0] + (v - v0) * S], h = tall ? pad[0] + u1 * S + pad[2] : pad[0] + (v1 - v0) * S + pad[2], P = main.map(X);
+    for (const t of Object.values(riv.tribs)) add("path", { d: path(t.map(p => X(uv(p)))), fill: "none", stroke: C.shallow, "stroke-width": 2, "stroke-linejoin": "round" });
+    const wide = id => Math.min(20, 2.5 + Math.sqrt(flow(id)?.[0] ?? 400) / 14), M = G.filter(g => !g.trib), cut = km => { const t = len.at(-1) * (1 - km / W.km), i = len.findIndex(v => v >= t - 1e-9); return Math.max(0, i); };
+    M.slice(0, -1).forEach((g, i) => add("path", { d: path(P.slice(cut(g.km), cut(M[i + 1].km) + 1)), fill: "none", stroke: C.river, "stroke-width": wide(g.id), "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    for (let d = 1; d < W.days; d++) { const [x, y] = X(at(kmAt(d))); if (T.some(g => Math.abs(g.days - d) < .35)) continue; add("circle", { cx: x, cy: y, r: 3.5, fill: "#fff", stroke: C.river, "stroke-width": 2 }); }
+    const drop_ = add("circle", { r: 6, fill: "#fff", stroke: C.ink, "stroke-width": 2.5, cx: P[0][0], cy: P[0][1] }), LAB = tall ? { waco: [16, 4, "start"], highbank: [16, 4, "start"], cameron: [-12, 4, "end"], bryan: [16, 0, "start"], yegua: [-12, 4, "end"], navasota: [-6, -30, "middle"], hempstead: [16, 4, "start"], richmond: [16, 4, "start"] } : { waco: [0, -48, "middle"], highbank: [0, -48, "middle"], cameron: [0, 24, "middle"], bryan: [8, 30, "middle"], yegua: [0, 24, "middle"], navasota: [0, -32, "middle"], hempstead: [-6, 26, "middle"], richmond: [0, -48, "middle"] };
+    const pins = G.map(g => {
+      const [x, y] = X(uv(g.at)), [a, b, an] = LAB[g.id], e = add("g", { class: "pin", tabindex: 0, role: "button", "aria-pressed": g.id === on, "aria-label": `${g.name}${flow(g.id) ? `, ${n(flow(g.id)[0])} cubic feet a second, ${trend(g.id)}` : ""}` });
+      add("circle", { cx: x, cy: y, r: 22, fill: "transparent" }, null, e); add("circle", { cx: x, cy: y, r: g.trib ? 5 : 7, class: "dot" }, null, e); add("text", { x: x + a, y: y + b, "text-anchor": an, class: "nm halo" }, g.name, e); add("text", { x: x + a, y: y + b + 16, "text-anchor": an, class: "halo" }, g.id === "richmond" ? fc ? `${ft(fc.river.level)} now` : "" : g.days != null ? `${Math.round(g.days)} day${Math.round(g.days) === 1 ? "" : "s"} away` : "", e);
+      if (flow(g.id)) add("text", { x: x + a, y: y + b + (g.days == null ? 16 : 32), "text-anchor": an, class: "halo" }, `${n(flow(g.id)[0])} ft³/s, ${trend(g.id)}`, e);
+      const go = () => { on = g.id; pins.forEach((p, i) => p.setAttribute("aria-pressed", G[i].id === on)); note(); run(); }; e.addEventListener("click", go); e.addEventListener("keydown", v => { if (v.key === "Enter" || v.key === " ") { v.preventDefault(); go(); } }); return e;
+    });
+    const nx = tall ? w - 26 : w - 34, ny = tall ? 40 : h - 30, nv = tall ? [D[0], -D[1]] : [-D[1], -D[0]]; add("path", { d: `M${nx - nv[0] * 14} ${ny - nv[1] * 14}L${nx + nv[0] * 14} ${ny + nv[1] * 14}`, stroke: C.soft, "stroke-width": 1.5 }); add("circle", { cx: nx + nv[0] * 14, cy: ny + nv[1] * 14, r: 3, fill: C.soft }); add("text", { x: nx + nv[0] * 27, y: ny + nv[1] * 27 + 4, "text-anchor": "middle" }, "N");
+    /* the white marker rides the river at the speed the record shows, two seconds a day */
+    function run() {
+      cancelAnimationFrame(anim); const g = G.find(x => x.id === on), d0 = g.days && !g.trib ? g.days : W.days, t0 = performance.now(); drop_.style.display = CALM ? "none" : ""; if (CALM) return;
+      const step = t => { const e = ((t - t0) / 2000) % (d0 + .7), left = Math.max(0, d0 - e), [x, y] = X(at(left < .02 ? 0 : kmAt(left))); drop_.setAttribute("cx", x); drop_.setAttribute("cy", y); if (seen) anim = requestAnimationFrame(step); else anim = 0; }; box._run = () => { if (!anim) anim = requestAnimationFrame(step); }; anim = requestAnimationFrame(step);
+    }
+    run(); return Math.round(h);
+  });
+  let seen = true; new IntersectionObserver(e => { seen = e.at(-1).isIntersecting; if (seen && !CALM) { anim = 0; box._run?.(); } }).observe(box); note();
 }
 
-/** Drawn once: test results and training facts. */
-export function facts({ meta, sw, flood, W, H }) {
-  const [w, s, e, nn] = meta.bounds, one = (e - w) * 111320 * Math.cos((s + nn) / 2 * Math.PI / 180) / W * (nn - s) * 110850 / H / 4046.86, q = 50 * meta.q; let k = 0;
-  for (let p = 0; p < W * H * 4; p += 4) if (flood[p] !== NONE && flood[p] <= q && flood[p + 2] & 2 && !(flood[p + 2] & 8)) k++;
-  acres = k * one; if (last) models(last.fc, last.now, last.minor, last.sat);
-  trained(sw, meta); chanceTable(sw?.chance); passes(meta); usgs(meta.usgs ?? sw?.usgs);
-  table("t-river", ["Days ahead", "Our AI", "Assuming no change"], Object.entries(meta.river_test ?? {}).map(([d, v]) => [d, ft(v[0]), ft(v[1])]));
+/* ---------- 3. this week ---------- */
+async function week() {
+  if (!fc) { $("week").querySelector(".week").replaceChildren(el("p", "The latest forecast isn't loading. Try again in a few minutes.")); return; }
+  const now = fc.river.level, F = fc.days, gap = MINOR - Math.max(now, peak.level); let hist = [], nws = [], on = F.length - 1;
+  $("weektitle").textContent = gap > 0 ? `This week's highest level is ${ft(gap)} below flooding` : `The river is forecast ${ft(-gap)} above flood level`;
+  const t0 = new Date(fc.made), off = d => Math.round((new Date(`${d.slice(0, 10)}T12:00`) - new Date(`${t0.toLocaleDateString("en-CA", { timeZone: TZ })}T12:00`)) / 864e5);
+  const draw = () => plot($("forecast"), () => `River level at Richmond. Now ${ft(now)}. Forecast: ${F.map(d => `${day(d.day)} ${ft(d.level)}, between ${ft(d.low)} and ${ft(d.high)}`).join("; ")}. Flooding starts at ${ft(MINOR)}.`, (add, w, s) => {
+    const h = w < 560 ? 320 : 380, sx = 44, L = sx + (w < 560 ? 72 : 96), Rr = w - 14, top = 26, bot = h - 34, pts = [...hist.map(p => [off(p.day), p.level]).filter(p => p[0] < 0), [0, now]], vals = [...pts.map(p => p[1]), ...F.flatMap(d => [d.low, d.high]), ...nws.map(p => p[1])];
+    let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max(.5, (6 - (hi - lo)) / 2); lo = Math.max(0, lo - pad); hi += pad; if (hi > MINOR - 6) hi = Math.max(hi, MINOR + 2);
+    const x = scale(hist.length ? Math.min(-14, pts[0][0]) : 0, 7, L, Rr), y = scale(lo, hi, bot, top), Y = scale(0, 60, bot, top);
+    /* the whole river on the left, this week's slice of it on the right */
+    add("path", { d: `M${sx} ${Y(hi)}L${L - 30} ${top}M${sx} ${Y(lo)}L${L - 30} ${bot}`, stroke: C.gray, "stroke-width": 1, fill: "none" });
+    add("rect", { x: sx - 12, y: top, width: 12, height: bot - top, fill: "#e6edf1" }); add("rect", { x: sx - 12, y: Y(now), width: 12, height: bot - Y(now), fill: C.water });
+    for (const v of [0, 15, 30, 60]) add("text", { x: sx - 18, y: Y(v) + 4, "text-anchor": "end" }, v);
+    add("path", { d: `M${sx - 14} ${Y(MINOR)}H${sx + 2}`, stroke: C.alert, "stroke-width": 2.5 }); add("text", { x: sx - 18, y: Y(MINOR) + 4, "text-anchor": "end", class: "b" }, MINOR); if (hi < MINOR) { add("text", { x: sx + 6, y: Y(MINOR) + 4, class: "b halo" }, "Flood"); add("text", { x: sx + 6, y: Y(MINOR) + 19, class: "halo" }, "level"); }
+    add("rect", { x: sx - 14, y: Y(hi), width: 16, height: Math.max(3, Y(lo) - Y(hi)), fill: "none", stroke: C.ink, "stroke-width": 1.5 });
+    for (const v of ticks(lo, hi, 5)) { add("path", { d: `M${L} ${y(v)}H${Rr}`, stroke: C.grid }); add("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, v); } add("text", { x: L, y: 14 }, "River level at Richmond, feet");
+    const every = !hist.length ? (w < 560 ? 2 : 1) : w < 560 ? 5 : 2; for (let i = -14; i <= 7; i++) if (i % every === 0 && x(i) >= L) add("text", { x: x(i), y: h - 12, "text-anchor": "middle", class: i === 0 ? "b" : null }, i === 0 ? "Today" : new Date(+t0 + i * 864e5).toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" }));
+    if (hi >= MINOR) { add("path", { d: `M${L} ${y(MINOR)}H${Rr}`, stroke: C.alert, "stroke-width": 1.5, "stroke-dasharray": "6 4" }); add("text", { x: Rr, y: y(MINOR) - 6, "text-anchor": "end", class: "b" }, `Flooding starts, ${ft(MINOR)}`); }
+    add("path", { d: `M${x(0)} ${top}V${bot}`, stroke: C.gray });
+    const P = [[0, now], ...F.map(d => [off(d.day), d.level])], up = [[0, now], ...F.map(d => [off(d.day), d.high])], dn = [[0, now], ...F.map(d => [off(d.day), d.low])], m = p => [x(p[0]), y(p[1])];
+    add("path", { d: `${path([...up.map(m), ...dn.reverse().map(m)])}Z`, fill: C.water, opacity: .16 }); if (pts.length > 1) add("path", { d: path(pts.map(m)), fill: "none", stroke: C.ink, "stroke-width": 2, "stroke-linejoin": "round" });
+    const O = nws.filter(p => p[0] >= 0 && p[0] <= 7); if (O.length > 1) add("path", { d: path(O.map(m)), fill: "none", stroke: C.soft, "stroke-width": 2, "stroke-dasharray": "2 5", "stroke-linecap": "round" });
+    add("path", { d: path(P.map(m)), fill: "none", stroke: C.river, "stroke-width": 2.5, "stroke-linejoin": "round" }); add("circle", { cx: x(off(F[on].day)), cy: y(F[on].level), r: 6, fill: C.river, stroke: "#fff", "stroke-width": 2 });
+    const A = [...pts.filter(p => p[0] < 0).map(p => ({ i: p[0], a: p[1] })), { i: 0, a: now }, ...F.map((d, j) => ({ i: off(d.day), d, j }))], nw = i => { const q = O.filter(p => Math.abs(p[0] - i) < .5); return q.length ? q.reduce((a, b) => Math.abs(b[0] - i) < Math.abs(a[0] - i) ? b : a)[1] : null; };
+    cross(add, s, A.map(a => x(a.i)), top, bot, k => { const a = A[k]; return a.d ? [day(a.d.day, { weekday: "long", month: "short", day: "numeric" }), [[ft(a.d.level), "forecast", C.river], [`${ft(a.d.low)} to ${ft(a.d.high)}`, "95% range", C.shallow], nw(a.i) != null && [ft(nw(a.i)), "Weather Service", C.soft]]] : [a.i ? new Date(+t0 + a.i * 864e5).toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "short", day: "numeric" }) : "Now", [[ft(a.a), a.i ? "measured, day's average" : "measured", C.ink]]]; }, k => { const a = A[k]; if (a.d) choose(a.j); }).style.cursor = "pointer";
+    key($("forecastkey"), [hist.length && [C.ink, "Measured"], [C.river, "FloodGuard"], ["rgba(42,134,191,.25)", "95% range", "box"], O.length > 1 && [C.soft, "National Weather Service", "dots"]]); return h;
+  });
+  const NAME = { "Richmond's level now and lately": "River level lately", "River flow upstream": "Flow upstream", "Rain that already fell": "Rain already fallen", "Rain in the forecast": "Rain in the forecast" };
+  function why() {
+    const d = F[on]; if (!d.why) return $("waterfall").closest(".why").remove(); const W = Object.entries(d.why).map(([k, v]) => [NAME[k] ?? k, v]), big = [...W].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), dn = W.filter(v => v[1] < -.3).sort((a, b) => a[1] - b[1]).map(v => v[0].toLowerCase()), up = W.filter(v => v[1] > .3).sort((a, b) => b[1] - a[1]).map(v => v[0].toLowerCase()), wd = day(d.day, { weekday: "long" });
+    $("whytitle").textContent = `Why ${ft(d.level)} on ${wd}?`; $("whynote").textContent = `${up.length ? `Pushing up: ${list(up)}. ` : ""}${dn.length ? `Pulling down: ${list(dn)}. ` : ""}Each bar compares today with an average day. Gaps of 0.1 ft are rounding.`;
+    const rows = [["Level now", now, 1], ["Usual change by then", d.start ?? 0], ...W, [`Forecast, ${day(d.day)}`, d.level, 1]], V = Object.entries(d.votes ?? {});
+    plot($("waterfall"), () => `${rows.map(r => `${r[0]} ${r[2] ? ft(r[1]) : `${sg(r[1])} ft`}`).join(", ")}`, (add, w) => {
+      let c = now; const span = rows.map(r => r[2] ? [r[1], r[1]] : (a => { c += r[1]; return [a, c]; })(c)), all = [...span.flat(), ...V.map(v => v[1])], tight = w < 420, L = tight ? 0 : 158, RH = tight ? 46 : 36, y0 = tight ? 18 : 6, x = scale(Math.min(...all) - .2, Math.max(...all) + .2, L + 46, w - 52), H = y0 + rows.length * RH;
+      rows.forEach((r, i) => {
+        const y = y0 + i * RH + (tight ? 6 : 6), [a, b] = span[i], [p, q] = [x(Math.min(a, b)), x(Math.max(a, b))]; add("text", tight ? { x: 0, y: y - 4 } : { x: 0, y: y + 15, class: r[2] ? "b" : null }, r[0]);
+        if (r[2]) { add("path", { d: `M${x(a)} ${y - 2}v24`, stroke: C.ink, "stroke-width": 3 }); add("text", { x: x(a) + 9, y: y + 15, class: "b" }, ft(r[1])); }
+        else { const e = add("rect", { x: p, y, width: Math.max(2, q - p), height: 20, rx: 3, fill: r[1] < 0 ? C.gray : C.water }); mark(e, r[0], [[`${sg(r[1])} ft`, r[1] < 0 ? "pulls the forecast down" : "pushes the forecast up"]]); add("text", r[1] < 0 ? { x: p - 6, y: y + 15, "text-anchor": "end" } : { x: q + 6, y: y + 15 }, sg(r[1])); }
+        if (i < rows.length - 1) add("path", { d: `M${x(b)} ${y + 20}V${y + RH}`, stroke: C.gray, "stroke-width": 1 });
+      });
+      if (!V.length) return H; const y = H + (tight ? 24 : 14); add("text", { x: 0, y: tight ? y - 14 : y + 5 }, "The four votes"); add("path", { d: `M${x(Math.min(...V.map(v => v[1])))} ${y}H${x(Math.max(...V.map(v => v[1])))}`, stroke: C.grid, "stroke-width": 2 }); V.forEach(([k, v]) => mark(add("circle", { cx: x(v), cy: y, r: 6, fill: C.votes[k] ?? C.gray, stroke: "#fff", "stroke-width": 2 }), VOTE[k] ?? k, [[ft(v), "its own forecast", C.votes[k]]])); return H + (tight ? 38 : 28);
+    }); key($("votekey"), V.map(([k, v]) => [C.votes[k] ?? C.gray, `${VOTE[k] ?? k} ${ft(v)}`, "dot"]));
+  }
+  const choose = i => { on = i; [...$("days").children].forEach((b, j) => b.setAttribute("aria-pressed", j === i)); draw(); why(); };
+  seg($("days"), F.map((d, i) => [i, day(d.day, { weekday: "short" }), day(d.day, { day: "numeric" })]), on, choose); draw(); why();
+  [hist, nws] = await Promise.all([past().catch(() => []), Adapters.official().then(o => o.map(p => [(new Date(p.time) - t0) / 864e5, p.level])).catch(() => [])]); if (hist.length || nws.length) draw();
 }
-let last = null;
-/** Redrawn whenever new data arrives. */
-export function latest({ fc, official = [], now, minor, sat = null }) {
-  last = { fc, now, minor, sat };
-  const tail = "Here is what they read, how they were trained, and how often they are wrong.";
-  $("ran").textContent = fc ? `Every three hours they get new data and predict again. The last run was ${new Date(fc.made).toLocaleString("en-US", { timeZone: TZ, weekday: "long", hour: "numeric", minute: "2-digit" })}. ${tail}` : `Every three hours they get new data and predict again. The latest run isn't loading right now. ${tail}`;
-  reads(fc, official, sat); models(fc, now, minor, sat); basin(fc); days(fc, official, fc ? now ?? fc.river.level : null, minor); space(sat); checks(fc, sat);
+
+/* ---------- 4. from space ---------- */
+const GIBS = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi", goesUrl = (t, w, h) => `${GIBS}?${new URLSearchParams({ SERVICE: "WMS", VERSION: "1.1.1", REQUEST: "GetMap", LAYERS: "GOES-East_ABI_GeoColor", STYLES: "", SRS: "EPSG:4326", BBOX: "-107,25.2,-91,34.2", WIDTH: w, HEIGHT: h, FORMAT: "image/jpeg", TIME: t })}`;
+const picture = (url, cors) => new Promise((ok, no) => { const i = new Image(), t = setTimeout(() => { i.src = ""; no(Error("slow")); }, 12000); if (cors) i.crossOrigin = "anonymous"; i.onload = () => { clearTimeout(t); ok(i); }; i.onerror = () => { clearTimeout(t); no(Error("failed")); }; i.src = url; });
+/** NASA answers "OK" with an all-black picture for times it doesn't have yet, so look at a small copy first. */
+async function hasPicture(t) { const i = await picture(goesUrl(t, 64, 36), true), c = document.createElement("canvas"); c.width = 64; c.height = 36; const x = c.getContext("2d"); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, 64, 36).data; let lit = 0; for (let p = 0; p < d.length; p += 4) if (d[p] + d[p + 1] + d[p + 2] > 24) lit++; return lit > 120; }
+async function clouds() {
+  try {
+    const step = 6e5, first = Math.floor((Date.now() - 24e5) / step) * step; let t = null;
+    for (let k = 0; k < 18 && !t; k += 3) { const T = [0, 1, 2].map(j => `${new Date(first - (k + j) * step).toISOString().slice(0, 19)}Z`), r = await Promise.all(T.map(v => hasPicture(v).catch(() => false))), j = r.indexOf(true); if (j >= 0) t = T[j]; }
+    if (!t) throw Error("no picture"); const u = goesUrl(t, 960, 540); await picture(u, true); const i = $("goes"); i.crossOrigin = "anonymous"; i.src = u; i.alt = "Weather satellite picture of clouds over Texas"; i.hidden = false; $("goesnote").textContent = `Clouds over Texas ${ago(t)}, from the GOES-East weather satellite. Where it is white, a camera can't see the ground. At night it adds city lights.`;
+  } catch { $("goes").remove(); $("goesnote").textContent = "The live cloud picture isn't loading. Try again in a few minutes."; }
 }
+function space() {
+  const v = $("film"), b = $("filmbtn"); let want = !CALM; const say = () => { b.textContent = want ? "Pause film" : "Play film"; }; say(); b.onclick = () => { want = !want; say(); want ? v.play().catch(() => {}) : v.pause(); };
+  new IntersectionObserver(e => { if (e.at(-1).isIntersecting) { if (b.hidden) return; if (!v.src) v.src = "space/pass.mp4"; if (want) v.play().catch(() => { want = false; say(); }); } else v.pause(); }, { rootMargin: "200px" }).observe(v); v.onerror = () => { if (b.hidden) return; b.hidden = true; v.removeAttribute("src"); v.load(); };
+  let asked = false; new IntersectionObserver((e, o) => { if (e.at(-1).isIntersecting && !asked) { asked = true; o.disconnect(); clouds(); } }, { rootMargin: "300px" }).observe($("goesnote"));
+  const r = sat?.radar, box = $("swipe"); if (!passes?.length || !r) return box.closest(".compare").remove();
+  let a = passes[0], right = "radar"; const im = (c, src, alt = "") => { const i = el("img", null, c); i.alt = alt; i.loading = "lazy"; i.draggable = false; if (src) i.src = src; return i; };
+  const L = im("", "", ""), Lw = im("over"), Rt = im(""), Rw = im("over"), l = el("div", null, "half left", [L, Lw]), g = el("div", null, "half", [Rt, Rw]), tl = el("span", "", "tag l"), tr = el("span", "", "tag r"), s = el("input"); Object.assign(s, { type: "range", min: 0, max: 100, value: 52, step: .5 }); s.setAttribute("aria-label", "Slide between the flood and now"); const bar = el("i", null, "bar");
+  box.append(g, l, tl, tr, bar, s); const move = () => { box.style.setProperty("--x", `${s.value}%`); s.setAttribute("aria-valuetext", `${s.value}% ${a.name}`); }; s.oninput = move; move();
+  const drag = e => { const q = box.getBoundingClientRect(); s.value = (e.clientX - q.x) / q.width * 100; move(); }; s.addEventListener("pointerdown", e => { drag(e); s.setPointerCapture(e.pointerId); }); s.addEventListener("pointermove", e => { if (e.buttons || e.pointerType === "touch") drag(e); });
+  const file = (f, t) => `${Adapters.file(f)}?t=${encodeURIComponent(t)}`, T = [...passes.map(p => ({ ...p, when: stamp(p.time, SHORT) })), { name: "Newest pass", when: stamp(r.time, SHORT), new_acres: r.new_acres, now: true }], mx = Math.max(...T.map(t => t.new_acres));
+  function put() {
+    L.src = `space/${a.picture}`; L.alt = `Radar picture on ${stamp(a.time, FULL)}, with flood water in red`; Lw.src = `space/${a.water}`; tl.textContent = `${a.name}, river at ${one(a.stage)} ft`; const c = right === "color" && sat.color;
+    Rt.src = c ? file("color.jpg", sat.color.time) : file("radar.jpg", r.time); Rt.alt = c ? "Newest clear color photo of the same area" : "Newest radar picture of the same area"; Rw.hidden = !!c; if (!c) Rw.src = file("water.png", r.time); tr.textContent = c ? `Photo, ${stamp(sat.color.time, SHORT)}` : `Now, ${stamp(r.time, SHORT)}`;
+    $("landtitle").textContent = `${a.name.startsWith("Harvey") ? "Harvey" : `The ${a.name} flood`} put ${(q => q >= 2 ? `${Math.round(q)} times as much new water` : "more new water")(a.new_acres / Math.max(1, r.new_acres))} on the land as the newest pass`;
+    $("swipenote").textContent = `Drag to compare. Red is new water, blue is water that is always there. From Simonton to Thompsons, seen by Sentinel-1 on ${stamp(a.time, FULL)}${c ? `, against a Sentinel-2 color photo from ${stamp(sat.color.time, FULL)}` : ` and ${stamp(r.time, FULL)}`}. New water can include wet fields and ponds, and radar misses water in towns and under trees.`;
+  }
+  $("floods").replaceChildren(...T.map(t => { const i = el("i"); i.style.width = `${Math.max(.6, t.new_acres / mx * 100)}%`; const q = el(t.now ? "div" : "button", null, `flood${t.now ? " now" : ""}`, [el("span", t.name), el("span", t.stage ? `river ${one(t.stage)} ft` : t.when, "st"), el("b", `${n(t.new_acres)} acres`), el("span", null, "track", [i])]); if (!t.now) { q.type = "button"; q.setAttribute("aria-pressed", t.picture === a.picture); q.onclick = () => { a = passes.find(p => p.picture === t.picture); [...$("floods").children].forEach(z => z.hasAttribute("aria-pressed") && z.setAttribute("aria-pressed", z === q)); put(); }; } return q; }));
+  seg($("right"), [["radar", "Newest radar", stamp(r.time, { month: "short", day: "numeric" })], sat.color && ["color", "Color photo", stamp(sat.color.time, { month: "short", day: "numeric" })]].filter(Boolean), right, x => { right = x; put(); });
+  new IntersectionObserver((e, o) => { if (e.at(-1).isIntersecting) { o.disconnect(); put(); } }, { rootMargin: "600px" }).observe(box);
+}
+
+/* ---------- 5. training ---------- */
+function training() {
+  if (!R || !leads) return $("training").remove(); const ty = R.test_years, [y0, y1] = R.years.split(" to ").map(Number), FOLDS = 6;
+  $("flow").replaceChildren(...[["Collect", n(R.train_days), `days of rain, flow and river level, ${R.years}`], ["Hide", `1 in ${FOLDS}`, "years, so they can't be memorized"], ["Learn", Object.keys(leads[0].members ?? {}).length || 4, "different methods, one model for each day ahead"], ["Blend", lead(7) ? "By record" : "", "methods that did better in high water count more"], ["Test", n(R.test_days), `days with a measured level, ${ty ? `${ty[0]} to ${ty[1]}` : ""}`], ["Run", "Every 3 hours", "with automatic checks before it is published"]].map(([a, b, c]) => el("li", null, "", [el("span", a, "nm"), el("strong", b), el("span", c)])));
+  /* years, colored by the round that hides them */
+  const Y = Array.from({ length: y1 - y0 + 1 }, (_, i) => y0 + i); let f = 0, hold = CALM; $("years").replaceChildren(...Y.map(y => { const c = el("i", y % 10 === 0 ? y : ""); c.title = y; return c; }));
+  const paint = () => { [...$("years").children].forEach((c, i) => { c.className = Y[i] % FOLDS === f ? "hid" : ""; }); const H = Y.filter(y => y % FOLDS === f); $("foldnote").textContent = `Round ${f + 1} of ${FOLDS}. Hidden and then predicted: ${H.slice(0, 3).join(", ")} and ${H.length - 3} more. Learned from: the other ${Y.length - H.length} years. Levels before ${ty?.[0] ?? 1998} are worked out from measured flow, so they help it learn but never count in a score.`; };
+  paint(); let vis = false; new IntersectionObserver(e => { vis = e.at(-1).isIntersecting; }).observe($("years")); if (!hold) setInterval(() => { if (vis && !document.hidden) { f = (f + 1) % FOLDS; paint(); } }, 2200);
+  const K = Object.keys(leads[0].blend ?? {}).filter(k => leads.some(l => l.blend[k] >= .005)); if (!K.length) $("blendbox").remove(); else {
+    const top = L => K.reduce((a, b) => L.blend[b] > L.blend[a] ? b : a), a = top(leads[0]), z = top(leads.at(-1)), low = k => VOTE[k].toLowerCase(), none = Object.keys(leads[0].blend).filter(k => !leads.some(l => l.blend[k] >= .05));
+    $("blendtitle").textContent = a === z ? `${VOTE[a]} count most at every lead` : `${VOTE[a]} lead for tomorrow, ${low(z)} a week out`; key($("blendkey"), K.map(k => [C.votes[k], VOTE[k], "box"]));
+    if (none.length) $("blendbox").append(el("p", `How much each method counts when the river is high. ${list(none.map(k => VOTE[k]))} earn almost no vote there, but still help in ordinary water.`, "small"));
+    plot($("blend"), () => leads.map(l => `${l.lead} days ahead: ${K.map(k => `${VOTE[k]} ${pc(l.blend[k])}`).join(", ")}`).join("; "), (add, w) => { const L = 62, RH = 26, x = scale(0, 1, L, w - 2); leads.forEach((l, i) => { const y = i * RH; add("text", { x: 0, y: y + 14 }, l.lead === 1 ? "1 day" : `${l.lead} days`); const all = K.reduce((t, k) => t + l.blend[k], 0); let c = 0; K.forEach(k => { const v = l.blend[k] / all; if (v < .005) return; const e = add("rect", { x: x(c) + 1, y, width: Math.max(1, x(c + v) - x(c) - 2), height: 18, rx: 2, fill: C.votes[k] }); mark(e, `${VOTE[k]}, ${l.lead} day${l.lead > 1 ? "s" : ""} ahead`, [[pc(v), "of the vote in high water", C.votes[k]], l.members?.[k] != null && [ft(l.members[k]), "average miss on its own"]]); if (x(c + v) - x(c) > 40) add("text", { x: x(c) + 7, y: y + 13.5, class: "in" }, pc(v)); c += v; }); }); return leads.length * RH - 6; });
+  }
+  const m = sw?.map, w = sw?.water, F = skill.flood, P = skill.map?.passes, rows = [["Flood chance", "Past river forecasts, and what the river then did", "Each group of years left out in turn", F?.brier_skill && `${pc(F.brier_skill)} less error than always giving the usual odds`], m && ["Flood map", `${n(m.rows)} map squares in ${m.images} radar pictures of the ${list(m.floods)} floods`, `Each flood left out in turn${m.floods.includes("2017") ? "" : ", and Harvey never used"}`, P && `Beat ground height alone on ${P.filter(p => p.model > p.terrain).length} of ${P.length} passes`], w && ["Water spotter", `${n(w.examples)} points of known water and land in ${w.images} radar pictures`, "Land it had never seen", `Found ${pc(w.found)} of open water, and wrongly marked ${pc(w.false_alarm, 1)} of dry land`]].filter(Boolean);
+  $("others").replaceChildren(el("h3", "The other three models were tested the same way"), table(["Model", "Learned from", "Tested on", "Result"], rows));
+}
+function table(head, rows) { const t = el("table"), h = el("tr", null, "", head.map(x => el("th", x))), b = el("tbody", null, "", rows.map(r => el("tr", null, "", r.map((c, i) => { const d = el(i ? "td" : "th", c ?? ""); if (i) d.dataset.k = head[i]; return d; })))); t.append(el("thead", null, "", [h]), b); return t; }
+
+/* ---------- 6. track record ---------- */
+const axes = (add, x, y, X, Y, fx, fy) => { for (const v of Y) { add("path", { d: `M${x.a} ${y(v)}H${x.b}`, stroke: C.grid }); add("text", { x: x.a - 6, y: y(v) + 4, "text-anchor": "end" }, fy(v)); } for (const v of X) add("text", { x: x(v), y: y.a + 18, "text-anchor": "middle" }, fx(v)); };
+const fit = (a, b, c, d) => Object.assign(scale(a, b, c, d), { a: c, b: d }), DAYS = d => d === 1 ? "1 day" : `${d} days`;
+/** Lines by days ahead. S: [name, values, color, dash] */
+function byLead(id, title, how, S, lo, hi, fmt, ref, axis) {
+  const L = leads.map(l => l.lead); card(id, title, how, (add, w, s) => {
+    const h = 268, x = fit(1, L.at(-1), 44, w - 16), y = fit(lo, hi, h - 44, 24); axes(add, x, y, L, ticks(lo, hi, 4), v => v, fmt); add("text", { x: x.a, y: h - 6 }, "Days ahead"); add("text", { x: 0, y: 12 }, axis);
+    if (ref) { add("path", { d: `M${x.a} ${y(ref[0])}H${x.b}`, stroke: C.soft, "stroke-width": 1.5, "stroke-dasharray": "6 4" }); add("text", { x: x.a + 6, y: y(ref[0]) + 16 }, ref[1]); }
+    for (const [, v, c, dash] of S) { const p = v.map((q, i) => [x(L[i]), q == null ? null : y(Math.max(lo, q))]).filter(q => q[1] != null); add("path", { d: path(p), fill: "none", stroke: c, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": dash }); p.forEach(q => add("circle", { cx: q[0], cy: q[1], r: 4, fill: c, stroke: "#fff", "stroke-width": 1.5 })); }
+    cross(add, s, L.map(v => x(v)), y.b, y.a, i => [`${DAYS(L[i])} ahead`, S.map(q => q[1][i] != null && [fmt(q[1][i]), q[0], q[2]])]); return h;
+  }, `${title}. ${S.map(q => `${q[0]}: ${q[1].map((v, i) => `${DAYS(L[i])} ${v == null ? "none" : fmt(v)}`).join(", ")}`).join(". ")}`, S.map(q => [q[2], q[0], q[3] ? "dash" : ""]));
+}
+function record() {
+  if (!skill) return $("record").remove(); const F = skill.flood, real = leads?.every(l => l.real) ? leads.map(l => l.real) : null, last = leads?.at(-1), pts = v => pc(v), all = `${R?.test_years?.[0]} to ${R?.test_years?.[1]}`;
+  if (real) {
+    $("recordtitle").textContent = `On real forecasts, within 2 ft on ${pc(real[0].within2)} of days one day ahead and ${pc(real[1].within2)} two days ahead`;
+    $("recordlead").textContent = `That is 2024 and 2025, using only the weather forecasts available at the time, as you get them. The weak side: ${DAYS(last.lead)} ahead, when the river was high, it missed by ${ft(real.at(-1).mae)} on average.`;
+    byLead("c-within", `Staying within 2 ft gets harder with time: ${pc(real[0].within2)} of days at one day ahead, ${pc(real.at(-1).within2)} at ${WORD[last.lead]}`, `Real forecasts cover ${n(real[0].days)} days. "Known rain" covers ${n(R.test_days)} days from ${all} that the model never learned from, using the rain that actually fell. "No change" assumes the river stays where it is.`, [["Real forecasts, 2024 and 2025", real.map(r => r.within2), C.river], ["Known rain, all test years", leads.map(l => l.within2), C.shallow], ["No change", leads.map(l => l.persist?.within2), C.gray, "5 4"]], .6, 1, pts, null, "Days within 2 ft of the real level");
+    byLead("c-miss", `In high water it misses by ${ft(real[0].mae)} a day ahead and ${ft(real.at(-1).mae)} at ${WORD[last.lead]}, against ${ft(real.at(-1).persist_mae)} for no change`, `Average miss on the ${real[0].n} days in 2024 and 2025 when the river reached 30 ft or more. These are the days that matter most, and the hardest.`, [["Real forecasts", real.map(r => r.mae), C.river], ["No change", real.map(r => r.persist_mae), C.gray, "5 4"]], 0, Math.ceil(Math.max(...real.map(r => r.persist_mae))), v => ft(v), null, "Average miss at 30 ft or more");
+  } else { $("pair1").remove(); $("recordlead").remove(); }
+  R?.events?.length ? hindcast(F) : drop("hind");
+  const b = F?.bins; if (b) { const mid = b.reduce((p, q) => Math.abs(q.said - .6) < Math.abs(p.said - .6) ? q : p); card("c-rel", `When it says ${pc(mid.said)}, it happens ${pc(mid.happened)} of the time`, "Points on the dashed line are honest odds. Below it, the model was too worried. Above it, not worried enough. Tested on hidden years, given the rain that fell.", (add, w) => { const h = 268, x = fit(0, 1, 44, w - 22), y = fit(0, 1, h - 44, 24), T = [0, .25, .5, .75, 1]; axes(add, x, y, T, T, pts, pts); add("text", { x: 0, y: 12 }, "How often it happened"); add("text", { x: x.a, y: h - 6 }, "Chance it gave"); add("path", { d: `M${x(0)} ${y(0)}L${x(1)} ${y(1)}`, stroke: C.soft, "stroke-width": 1.5, "stroke-dasharray": "6 4" }); add("path", { d: path(b.map(q => [x(q.said), y(q.happened)])), fill: "none", stroke: C.river, "stroke-width": 2 }); b.forEach(q => { const g = add("g"); add("circle", { cx: x(q.said), cy: y(q.happened), r: 13, fill: "transparent" }, null, g); add("circle", { cx: x(q.said), cy: y(q.happened), r: 5, fill: C.river, stroke: "#fff", "stroke-width": 2 }, null, g); mark(g, `It said about ${pc(q.said)}`, [[pc(q.happened, q.happened < .01 ? 1 : 0), "how often it happened", C.river], [n(q.n), "cases, many river levels a day"]]); }); return h; }); } else drop("c-rel");
+  if (F?.roc && F.auc_week) card("c-roc", `Shown a flood week and a calm week, it picks the right one ${pc(F.auc_week)} of the time`, "The curve weighs floods caught against false alarms as the warning level moves. Top left is perfect. The dashed line is guessing. Tested on hidden years, given the rain that fell.", (add, w, s) => { const h = 268, x = fit(0, 1, 44, w - 22), y = fit(0, 1, h - 44, 24), T = [0, .25, .5, .75, 1], P = F.roc.map(p => [x(p[0]), y(p[1])]); axes(add, x, y, T, T, pts, pts); add("text", { x: 0, y: 12 }, "Flood weeks caught"); add("text", { x: x.a, y: h - 6 }, "False alarms among calm weeks"); add("path", { d: `M${x(0)} ${y(0)}L${x(1)} ${y(1)}`, stroke: C.soft, "stroke-width": 1.5, "stroke-dasharray": "6 4" }); add("path", { d: `${path(P)}L${x(1)} ${y(0)}L${x(0)} ${y(0)}Z`, fill: C.river, opacity: .1 }); add("path", { d: path(P), fill: "none", stroke: C.river, "stroke-width": 2 }); cross(add, s, P.map(p => p[0]), y.b, y.a, i => ["At one warning level", [[pc(F.roc[i][1]), "of flood weeks caught", C.river], [pc(F.roc[i][0], 1), "of calm weeks warned by mistake"]]]); return h; }); else drop("c-roc");
+  if (real?.every(r => r.cover != null)) { const lo = Math.min(...real.map(r => r.cover)), hw = real.map(r => r.cover_high); byLead("c-cover", `The 95% range held on ${pc(lo)} or more of days${lo >= .945 ? ", as promised" : ""}, less often in high water a week out`, "How often the real level landed inside the shaded band on the forecast, in 2024 and 2025.", [["All days", real.map(r => r.cover), C.river], ["River at 30 ft or more", hw, C.votes.net]], Math.min(.8, Math.floor(Math.min(...hw) * 20) / 20), 1, pts, [.95, "Goal, 95%"], "Days inside the range"); if (Math.min(...hw) >= .945) $("c-cover").querySelector("h3").textContent = `The 95% range held on ${pc(lo)} or more of days, high water included`; } else drop("c-cover");
+  scatter(); passCard(); depth(); tables(F, real);
+  for (const id of ["trio", "trio2", "pair1"]) { const e = $(id); if (e) e.children.length ? e.dataset.n = e.children.length : e.remove(); }
+}
+function hindcast(F) {
+  const E = R.events, L = [1, 2, 3, 4, 5, 6, 7], by = F?.events?.caught_by_lead ?? L.map((_, i) => E.filter(e => e.row[i]).length), sure_ = L.filter((_, i) => by[i] === E.length).length, nm = e => e.name === "Hurricane Harvey" ? "Harvey" : e.name === "Memorial Day" ? "" : e.name, title = e => `${nm(e) ? `${nm(e)}, ` : ""}${day(e.date, SHORT)}`; let on = E.find(e => e.name.includes("Harvey")) ?? E.at(-1);
+  const g = el("div", null, "runs"); g.setAttribute("role", "table"); g.setAttribute("aria-label", "Floods warned, by days ahead"); const line = (c, kids) => { const r = el("div", null, `run ${c}`, kids); r.setAttribute("role", "row"); return r; }, cell = (x, c, r = "cell") => { const q = el("span", x, c); q.setAttribute("role", r); return q; };
+  g.append(line("head", [cell("Flood, highest level", "nm", "columnheader"), ...L.map(l => cell(l, "", "columnheader"))]));
+  const rows = E.map(e => { const b = el("button", null, "nm", [el("b", nm(e) ? `${nm(e)}, ${e.date.slice(0, 4)}` : title(e)), el("span", ft(e.peak))]); b.type = "button"; b.onclick = () => { on = e; sel(); }; const r = line("", [el("span", null, "", [b]), ...e.row.map((v, i) => { const c = cell(v == null ? "" : v ? "" : "×", v == null ? "none" : v ? "yes" : "no"); c.setAttribute("aria-label", v == null ? "no forecast" : v ? "warned" : "missed"); c.title = `${DAYS(L[i])} ahead: ${v == null ? "no forecast" : v ? "warned" : "missed"}`; c.onclick = () => b.click(); return c; })]); r.children[0].setAttribute("role", "rowheader"); return r; }); g.append(...rows);
+  g.append(line("sum", [cell(`Floods warned, of ${E.length}`, "nm", "rowheader"), ...by.map(v => cell(v))])); if (F?.warned) g.append(line("sum", [cell("Days warned by mistake", "nm", "rowheader"), ...F.warned.map(w => cell(w.false))]), line("sum", [cell("Right on the exact day", "nm", "rowheader"), ...F.warned.map(w => { const c = cell(pc(w.caught / (w.caught + w.missed))); c.title = `${w.caught} of ${w.caught + w.missed} flood days`; return c; })]));
+  const quietDays = F?.warned?.[0] ? F.warned[0].quiet + F.warned[0].false : null;
+  $("gridbox").replaceChildren(el("h3", `Given the rain that fell, all ${E.length} floods since ${R.test_years?.[0] ?? E[0].date.slice(0, 4)} were warned ${sure_ > 1 ? `1 to ${sure_} days` : "a day"} ahead, ${by.at(-1)} of ${E.length} a week ahead`), el("p", "Days ahead of the flood", "small axis"), g);
+  const k = el("p", null, "key"); key(k, [[C.river, "Warned", "box"], ["#fff", "Missed", "box x"]]); $("gridbox").append(k, el("p", `These use the rain that actually fell. A real forecast also has to guess the rain, so expect less a week out. A flood counts as warned if the forecast for any day of it reached ${ft(F?.warn_at ?? 44)}. The last row is stricter: the right day, with the river still below ${ft(F?.level ?? MINOR)}.${quietDays ? ` Mistaken days are out of about ${n(quietDays)} calm ones.` : ""}`, "small"));
+  const X = $("explore"), h = el("h3"), p = el("div", null, "plot"), kk = el("p", null, "key"), note = el("p", null, "small"), SH = [1, 3, 5, 7]; X.replaceChildren(h, p, kk, note);
+  function sel() {
+    rows.forEach((r, i) => { r.classList.toggle("on", E[i] === on); r.querySelector("button").setAttribute("aria-pressed", E[i] === on); }); const pk = on.actual.reduce((a, v, i) => v > on.actual[a] ? i : a, 0), got = SH.map(l => on[`p${l}`]?.[pk]);
+    h.textContent = `${title(on)}: a day before the peak it said ${ft(got[0])}, a week before ${ft(got.at(-1))}. The river reached ${ft(on.actual[pk])}`; key(kk, [[C.ink, "What the river did", "thick"], ...SH.map((l, i) => [C.ramp[i], `Said ${DAYS(l)} before`])]); note.textContent = "Each blue line shows, for every date, what the model had said that many days earlier. The closer to black, the better.";
+    plot(p, () => `${title(on)}. ${on.days.map((d, i) => `${day(d)}: river ${ft(on.actual[i])}, ${SH.map(l => `${DAYS(l)} before ${on[`p${l}`]?.[i] == null ? "none" : ft(on[`p${l}`][i])}`).join(", ")}`).join("; ")}`, (add, w, s) => {
+      const H = w < 560 ? 320 : 400, N = on.days.length, x = fit(0, N - 1, 38, w - 14), y = fit(0, 65, H - 34, 24); for (const v of [0, 15, 30, 60]) { add("path", { d: `M${x.a} ${y(v)}H${x.b}`, stroke: C.grid }); add("text", { x: x.a - 6, y: y(v) + 4, "text-anchor": "end" }, v); } add("text", { x: 0, y: 12 }, "River level, feet"); add("path", { d: `M${x.a} ${y(MINOR)}H${x.b}`, stroke: C.alert, "stroke-width": 1.5, "stroke-dasharray": "6 4" }); const half = Math.ceil(N * .3), left = Math.max(...on.actual.slice(0, half)) <= Math.max(...on.actual.slice(-half)); add("text", { x: left ? x.a + 4 : x.b, y: y(MINOR) - 6, "text-anchor": left ? "start" : "end", class: "b" }, w < 560 ? `Flood, ${ft(MINOR)}` : `Flooding starts, ${ft(MINOR)}`);
+      const e = w < 560 ? 7 : 4; on.days.forEach((d, i) => i % e === 0 && x(i) < x.b - 14 && add("text", { x: x(i), y: H - 12, "text-anchor": "middle" }, day(d)));
+      [...SH].reverse().forEach(l => { const v = on[`p${l}`]; if (v) add("path", { d: path(v.map((q, i) => [x(i), y(q ?? 0)]).filter((_, i) => v[i] != null)), fill: "none", stroke: C.ramp[SH.indexOf(l)], "stroke-width": 2, "stroke-linejoin": "round" }); }); add("path", { d: path(on.actual.map((v, i) => [x(i), y(v)])), fill: "none", stroke: C.ink, "stroke-width": 3.5, "stroke-linejoin": "round" });
+      cross(add, s, on.days.map((_, i) => x(i)), y.b, y.a, i => [day(on.days[i], SHORT), [[ft(on.actual[i]), "river", C.ink], ...SH.map((l, j) => on[`p${l}`]?.[i] != null && [ft(on[`p${l}`][i]), `said ${DAYS(l)} before`, C.ramp[j]])]]); return H;
+    });
+  }
+  sel();
+}
+function scatter() {
+  const S = R?.scatter; if (!S) return drop("c-scatter"); const K = Object.keys(S); let on = K.includes("3") ? "3" : K[0]; const l = () => lead(+on), t = () => `Predicted against real level: ${pc(l().nse, 1)} of the ups and downs explained, ${DAYS(+on)} ahead`, p = el("div", null, "plot"), s = el("div", null, "seg"), h = el("h3");
+  const draw = () => { h.textContent = t(); p.replaceChildren(); plot(p, t, (add, w) => { const H = 268, x = fit(0, 60, 38, w - 12), y = fit(0, 60, H - 44, 24), T = [0, 15, 30, 45, 60]; axes(add, x, y, T, T, v => v, v => v); add("text", { x: 0, y: 12 }, "Real level, feet"); add("text", { x: x.a, y: H - 6 }, "Predicted level, feet"); const g = add("g", { fill: C.river, opacity: .32 }); S[on].forEach(q => add("circle", { cx: x(Math.max(0, Math.min(60, q[0]))).toFixed(1), cy: y(Math.max(0, Math.min(60, q[1]))).toFixed(1), r: 2.4 }, null, g)); add("path", { d: `M${x(0)} ${y(0)}L${x(60)} ${y(60)}`, stroke: C.ink, "stroke-width": 1.5, "stroke-dasharray": "6 4" });
+    const hit = add("rect", { x: x.a, y: y.b, width: x.b - x.a, height: y.a - y.b, fill: "transparent" }), o = add("circle", { r: 5, fill: "none", stroke: C.ink, "stroke-width": 2, opacity: 0 }); hit.addEventListener("pointermove", e => { const b = p.getBoundingClientRect(), a = [e.clientX - b.x, e.clientY - b.y], q = S[on].reduce((m, v) => Math.hypot(x(v[0]) - a[0], y(v[1]) - a[1]) < Math.hypot(x(m[0]) - a[0], y(m[1]) - a[1]) ? v : m); o.setAttribute("cx", x(q[0])); o.setAttribute("cy", y(q[1])); o.setAttribute("opacity", 1); tip(e.clientX, e.clientY, "One day in the test", [[ft(q[0]), "predicted", C.river], [ft(q[1]), "real level", C.ink]]); }); hit.addEventListener("pointerleave", () => { o.setAttribute("opacity", 0); tip(); }); return H; }); };
+  seg(s, K.map(k => [k, DAYS(+k)]), on, k => { on = k; draw(); }); $("c-scatter").replaceChildren(h, s, p, el("p", `${n(S[on].length)} test days with known rain, high water picked more often so floods show. On the line is perfect.`, "small")); draw();
+}
+function passCard() {
+  const P = skill.map?.passes; if (!P?.length) return drop("c-pass"); const win = P.filter(p => p.model > p.terrain).length, d8 = d => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`, m = Math.ceil(Math.max(...P.flatMap(p => [p.model, p.terrain])) * 10) / 10;
+  card("c-pass", `The flood map beat ground height alone on ${win} of ${P.length} satellite passes`, "Overlap between the map and what radar saw, on floods left out of training. 100% would be perfect. Wet fields, towns and trees keep both low.", (add, w) => { const L = 92, RH = 20, x = fit(0, m, L, w - 12), H = P.length * RH + 28; for (const v of ticks(0, m, 4)) { add("path", { d: `M${x(v)} 0V${H - 24}`, stroke: C.grid }); add("text", { x: x(v), y: H - 6, "text-anchor": "middle" }, pc(v)); } P.forEach((p, i) => { const y = i * RH + 11, g = add("g"); add("rect", { x: 0, y: y - 10, width: w, height: RH, fill: "transparent" }, null, g); add("text", { x: 0, y: y + 4 }, day(d8(p.date), SHORT), g); add("path", { d: `M${x(p.terrain)} ${y}H${x(p.model)}`, stroke: p.model > p.terrain ? C.river : C.gray, "stroke-width": 2 }, null, g); add("circle", { cx: x(p.terrain), cy: y, r: 4, fill: "#fff", stroke: C.gray, "stroke-width": 2 }, null, g); add("circle", { cx: x(p.model), cy: y, r: 5, fill: C.river, stroke: "#fff", "stroke-width": 1.5 }, null, g); mark(g, day(d8(p.date), FULL), [[pc(p.model), "flood map", C.river], [pc(p.terrain), "ground height alone", C.gray], [ft(p.stage), "river level"]]); }); return H; }, null, [[C.river, "Flood map", "dot"], [C.gray, "Ground height alone", "ring"]]);
+}
+function depth() {
+  const u = skill.map?.usgs ?? sw?.usgs; if (!u?.marks) return drop("c-depth"); const { marks: m, area: a, depth: d } = u;
+  card("c-depth", `Against Harvey's surveyed water marks, our water height missed by ${ft(m.miss)} on average`, `USGS measured the water at ${m.n} places on our stretch after Harvey. We never trained on them. The worst miss was ${ft(m.worst)}. Our depths often run shallow, so the map shows a range that leans deeper.`, (add, w) => {
+    const bar = (y, t, v, tt) => { add("text", { x: 0, y }, t); add("text", { x: w, y, "text-anchor": "end", class: "b" }, pc(v)); add("rect", { x: 0, y: y + 8, width: w, height: 10, rx: 3, fill: "#dbe8f0" }); mark(add("rect", { x: 0, y: y + 8, width: w * v, height: 10, rx: 3, fill: C.river }), t, [[pc(v, 1), tt]]); };
+    bar(14, "Harvey flooding our map found", a.found, "of the land USGS mapped as flooded"); bar(62, "Marked land that did flood", a.right, "of the land we marked was on the USGS map");
+    const lo = Math.min(-3, Math.floor(d.low - 1)), hi = Math.ceil(d.high + 1), x = scale(lo, hi, 12, w - 12), y = 172; add("text", { x: 0, y: 118 }, "Real depth compared with ours, 8 of 10 places"); add("path", { d: `M12 ${y}H${w - 12}`, stroke: C.grid }); add("rect", { x: x(d.low), y: y - 9, width: x(d.high) - x(d.low), height: 18, rx: 4, fill: C.shallow }); add("path", { d: `M${x(0)} ${y - 22}V${y + 16}`, stroke: C.ink, "stroke-width": 2 }); add("text", { x: x(0), y: y - 28, "text-anchor": "middle", class: "b" }, "Our depth"); add("text", { x: x(d.low), y: y + 30, "text-anchor": "middle" }, `${sg(d.low)} ft`); add("text", { x: x(d.high), y: y + 30, "text-anchor": "middle" }, `${sg(d.high)} ft`); return 210;
+  });
+}
+function tables(F, real) {
+  const T = []; if (leads) T.push(["River level, by days ahead", table(["Days ahead", "Average miss", "95% interval of that", "RMSE", "NSE", "KGE", "Within 1 ft", "Within 2 ft", "No change, within 2 ft", "Miss at 30 ft or more"], leads.map(l => [l.lead, `${l.mae.toFixed(2)} ft`, l.ci ? `${l.ci[0].toFixed(2)} to ${l.ci[1].toFixed(2)} ft` : "", `${l.rmse.toFixed(2)} ft`, l.nse, l.kge, pc(l.within1, 1), pc(l.within2, 1), l.persist ? pc(l.persist.within2, 1) : "", l.high ? ft(l.high.mae) : ""])), `Known rain, ${n(R.test_days)} days, ${R.test_years?.join(" to ")}. NSE and KGE are standard river-model scores where 1 is perfect. NSE 0 means no better than the long-run average.`]);
+  if (real) T.push(["Real forecasts, 2024 and 2025", table(["Days ahead", "Days", "Within 1 ft", "Within 2 ft", "NSE", "Inside 95% range", "Inside, 30 ft or more", "Miss, 30 ft or more", "No change, 30 ft or more"], leads.map(l => [l.lead, n(l.real.days), pc(l.real.within1, 1), pc(l.real.within2, 1), l.real.nse, pc(l.real.cover, 1), pc(l.real.cover_high, 1), ft(l.real.mae), ft(l.real.persist_mae)])), "Only the weather forecasts available at the time."]);
+  if (F?.bins) T.push(["Flood chance", table(["Chance it gave", "How often it happened", "Cases"], F.bins.map(b => [pc(b.said, 1), pc(b.happened, 1), n(b.n)])), `Brier score ${F.brier}, ${pc(F.brier_skill, 1)} better than always giving the usual odds. AUC for a flood within the week: ${F.auc_week}.`]);
+  if (skill.map?.passes) T.push(["Flood map against satellite", table(["Pass", "River level", "Flood map overlap", "Ground height alone"], skill.map.passes.map(p => [day(`${p.date.slice(0, 4)}-${p.date.slice(4, 6)}-${p.date.slice(6)}`, SHORT), ft(p.stage), pc(p.model, 1), pc(p.terrain, 1)])), "Overlap is intersection over union."]);
+  $("tables").replaceChildren(...T.map(([h, t, p]) => el("div", null, "", [el("h3", h), el("p", p, "small"), el("div", null, "scroll", [t])])));
+}
+
+/* ---------- 7. checks, limits, stack ---------- */
+function checks() {
+  const L = (fc?.checks ?? []).map(c => [c.ok, c.name, c.text]), r = sat?.radar?.time, d = r ? (Date.now() - new Date(r)) / 864e5 : null; if (!fc) L.push([false, "Forecast loaded", "Our forecast isn't loading, so there is nothing to check"]); else L.unshift([(Date.now() - new Date(fc.made)) / 36e5 <= 12, "Forecast is recent", `Made ${ago(fc.made)}`]); L.push([d != null && d <= 14, "Satellite pass is recent", r ? `The newest radar pass is from ${stamp(r)}` : "No radar pass is available"]);
+  const icon = ok => { const s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); s.setAttribute("viewBox", "0 0 22 22"); s.setAttribute("role", "img"); s.setAttribute("aria-label", ok ? "Passed" : "Needs care"); p.setAttribute("d", ok ? "M3 12l5 5L19 5" : "M11 2L21 20H1zM11 8v6M11 16.5v1.5"); p.setAttribute("fill", "none"); p.setAttribute("stroke", ok ? C.river : C.alert); p.setAttribute("stroke-width", ok ? 3 : 2); s.append(p); return s; };
+  $("checks").replaceChildren(...L.map(([ok, a, b]) => el("li", null, "", [icon(ok), el("div", null, "", [el("strong", ok ? a : `${a}: needs care`), el("span", b)])])));
+  const H = R?.events?.find(e => e.name.includes("Harvey")); if (H?.p5) { const i = H.actual.reduce((m, v, j) => H.p5[j] != null && v - H.p5[j] > H.actual[m] - H.p5[m] ? j : m, 0), e = $("extreme"); e.append(el("strong", "In extreme floods."), ` For ${day(H.days[i], { month: "long", day: "numeric" })}, during Harvey, it expected ${ft(H.p5[i])} five days before, even when given the rain that fell. The river reached ${ft(H.actual[i])}.`); e.hidden = false; }
+}
+function stack() {
+  const L = [["Data it keeps", "Three structures hold what the forecast, the map and the routes need.", [["Daily record", `${R ? n(R.train_days) : "Thousands of"} days of rain, evaporation, flow and level since ${R?.years.slice(0, 4) ?? "1966"}`], ["Flood-level grid", `${meta ? n(meta.size[0] * meta.size[1]) : "Millions of"} map squares, each storing the river level that reaches it`], ["Road graph", "Every road with the river level that closes it, for routes that stay dry"]]],
+    ["Algorithms", "Each does one job, and the simple ones keep the complex ones honest.", [["Ridge regression", "straight-line trends in the river"], ["Gradient-boosted trees", "river level, flood map and water in radar"], ["Neural networks", "river level, three small ones averaged"], ["Soil-water runoff model", "rain soaks in first, then runs off"], ["Logistic regression", "the chance of each level"], ["Flood fill over terrain", "water only goes where it has a path"]]],
+    ["How models are made", "The same steps every time, so results can be repeated.", [["Test on hidden years", "whole years and whole floods left out"], ["Blend", "votes weighted by past record"], ["Check", "automatic checks before each release"], ["Run", "every 3 hours, by itself"]]]];
+  $("stack").replaceChildren(...L.map(([h, p, I]) => el("div", null, "layer", [el("div", null, "", [el("h3", h), el("p", p)]), el("ul", null, I.length === 4 ? "four" : "", I.map(([a, b]) => el("li", null, "", [el("strong", a), el("span", b)])))])));
+}
+/* one part failing must not take the page down */
+for (const f of [graph, river, week, space, training, record, checks, stack]) try { const r = f(); r?.catch?.(e => console.error(f.name, e)); } catch (e) { console.error(f.name, e); }
+const links = [...document.querySelectorAll(".story a")]; links.forEach(a => { if (!document.querySelector(a.hash)) a.remove(); });
+const spy = new IntersectionObserver(E => { for (const e of E) if (e.isIntersecting) links.forEach(a => { if (a.hash === `#${e.target.id}`) { a.setAttribute("aria-current", "true"); a.parentNode.scrollTo({ left: a.offsetLeft - 60 }); } else a.removeAttribute("aria-current"); }); }, { rootMargin: "-40% 0px -55%" });
+document.querySelectorAll("main > section").forEach(x => spy.observe(x));
+/* sections above can grow while data loads, so land on the asked-for one again */
+if (location.hash) requestAnimationFrame(() => document.querySelector(location.hash)?.scrollIntoView({ behavior: "instant" }));

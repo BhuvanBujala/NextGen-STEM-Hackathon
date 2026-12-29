@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Evacuate | FloodGuard</title>
+<meta name="description" content="A driving route to higher ground in Fort Bend County that stays off roads the Brazos River would cover.">
+<link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="evacuate.css">
+</head>
+<body>
+<header class="topbar"></header>
+<main>
+  <div class="plan">
+    <h1>Your way out</h1>
+    <p id="outlook" class="outlook" role="status">Checking this week's river forecast.</p>
+
+    <form id="find" class="from" autocomplete="off">
+      <label for="where">Leaving from</label>
+      <p id="from-name" class="place-name"></p>
+      <div class="row"><input id="where" type="search" placeholder="Another address or place" enterkeyhint="search"><button class="btn quiet" type="submit">Find</button></div>
+      <p class="small tools"><button type="button" id="locate" class="text">Use my location</button><span>or click the map to move the start</span></p>
+      <p id="from-note" class="small" role="status"></p>
+    </form>
+
+    <fieldset id="levels" class="levels"><legend>Plan for the river at</legend><div id="level-options"></div></fieldset>
+
+    <section id="answer" class="answer" aria-label="Your route">
+      <p id="say" class="hide" role="status"></p>
+      <div id="loading"><p id="load-text">Loading the road map</p><progress id="bar" max="100" value="0" aria-label="Road map loading"></progress><p class="small">In danger now? Don't wait for this page. Call 911.</p></div>
+      <div id="result" hidden></div>
+    </section>
+  </div>
+
+  <div class="mapbox">
+    <div id="map" role="region" aria-label="Map of your route"></div>
+    <div class="drive"><button id="play" class="btn quiet" hidden>Play the drive</button><p id="caption" hidden></p></div>
+    <ul class="key" aria-label="Map key"><li><i class="k-route"></i>Your route</li><li><i class="k-closed"></i>Road under or near water</li><li><i class="k-flood"></i>Flooding likely</li><li><i class="k-maybe"></i>Flooding possible</li><li><i class="k-levee"></i>Behind a levee</li></ul>
+    <p id="map-note" class="map-note" hidden></p>
+  </div>
+
+  <div class="more">
+    <section id="steps-box" hidden><div class="head"><h2>Directions</h2><button id="print" class="text">Print</button></div><ol id="steps"></ol><p id="steps-note" class="small"></p></section>
+    <section id="others" hidden><h2>Other places to go</h2><div id="options"></div></section>
+    <section class="official"><h2>Check before you leave</h2>
+      <ul>
+        <li><a href="https://www.fortbendcountytx.gov/government/departments/homeland-security-emergency-management">Fort Bend County emergency management</a><span>Evacuation orders and shelters</span></li>
+        <li><a href="https://drivetexas.org/">DriveTexas</a><span>State road closures, live</span></li>
+        <li><a href="tel:211">Call 211</a><span>Open shelters, and help if you can't drive. <a href="https://www.211texas.org/">211texas.org</a></span></li>
+        <li><a href="tel:911">Call 911</a><span>If water has trapped you or someone is hurt</span></li>
+      </ul>
+      <p class="small">FloodGuard is a student prototype, not an official warning. It plans for river water only: heavy rain can flood any street, and a road can close for other reasons. If a road has water on it, turn around.</p>
+      <p class="small">Roads and places &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Open shelters from <a href="https://gis.fema.gov/arcgis/rest/services/NSS/OpenShelters/FeatureServer/0">FEMA</a>.</p>
+    </section>
+  </div>
+</main>
+<a id="go-bar" class="btn go-bar" target="_blank" rel="noopener" hidden>Start in Google Maps</a>
+<script src="adapters.js"></script><script src="vendor/maplibre-gl.js"></script><script type="module" src="evacuate.js"></script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flood map | FloodGuard</title>
+<meta name="description" content="How high the Brazos River could rise this week in Fort Bend County, how deep the water could get at your address, and when to leave.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2310212e'/%3E%3Cpath d='M0 19q4-4 8 0t8 0 8 0 8 0v13H0z' fill='%232a86bf'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/public-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="map.css">
+</head>
+<body>
+<a class="skip" href="#find">Skip to the address check</a>
+<div id="alarm" role="alert" hidden></div>
+<header class="topbar"></header>
+
+<main id="map-view">
+  <div class="sheet" id="sheet">
+    <section id="status">
+      <h1 id="verdict">Reading the river and the weather…</h1>
+      <p id="live"></p>
+      <figure id="week" hidden></figure>
+    </section>
+    <form id="find">
+      <label for="q">Check an address</label>
+      <div><input id="q" autocomplete="street-address" placeholder="Street and city"><button class="btn">Check</button></div>
+      <p id="found" aria-live="polite"></p>
+      <button type="button" class="try" id="try">Try Bowie Middle School</button>
+    </form>
+    <section id="mine" hidden></section>
+    <section id="place" aria-label="The spot you picked" hidden></section>
+    <section id="lower">
+      <div class="tabs" role="tablist" aria-label="Who and what is affected">
+        <button role="tab" id="t-people" aria-controls="p-people">Neighborhoods</button>
+        <button role="tab" id="t-order" aria-controls="p-order">Roads and schools</button>
+        <button role="tab" id="t-storm" aria-controls="p-storm">Storm test</button>
+      </div>
+      <div role="tabpanel" id="p-people" aria-labelledby="t-people">
+        <h2 id="level"></h2>
+        <div class="seg" id="sort" role="group" aria-label="Order neighborhoods by"></div>
+        <p class="small" id="sorthelp"></p>
+        <table id="areas"><thead></thead><tbody></tbody></table>
+        <button class="text" id="more" type="button"></button>
+      </div>
+      <div role="tabpanel" id="p-order" aria-labelledby="t-order" hidden>
+        <h2 id="orderlead"></h2>
+        <p class="small" id="ordernote"></p>
+        <ol id="rise"></ol>
+      </div>
+      <div role="tabpanel" id="p-storm" aria-labelledby="t-storm" hidden>
+        <h2 id="stormlead">How much rain falls in one day?</h2>
+        <div class="seg four" id="storms" role="group" aria-label="Rain in one day"></div>
+        <div id="storm" aria-live="polite"></div>
+      </div>
+    </section>
+    <footer><span id="fresh" aria-live="polite">Loading the forecast</span><span>Student prototype. Official: <a href="https://water.noaa.gov/gauges/rmot2">Weather Service</a>, <a href="https://www.fbcoem.org/" aria-label="Fort Bend County emergency management">county</a></span></footer>
+  </div>
+  <div class="mapbox">
+    <div id="map" aria-label="Flood map"></div>
+    <div class="layers" id="layers" role="group" aria-label="Map background"></div>
+    <p id="shot" hidden></p>
+    <div class="stage"><p>River, ft</p><div id="staff" role="slider" tabindex="0" aria-label="River level at Richmond" aria-orientation="vertical" aria-valuemin="5" aria-valuemax="58"></div></div>
+    <details id="key-box" open><summary>Map key</summary><ul id="legend"></ul></details>
+    <div class="dock">
+      <p><strong id="docktitle"></strong><span id="dockhelp">Drag the river gauge, or click the map to check a spot</span></p>
+      <div class="jumps" data-jumps role="group" aria-label="River level"></div>
+    </div>
+  </div>
+</main>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="adapters.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
