@@ -3,69 +3,78 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FloodGuard: Brazos River flood forecast for Richmond, Texas</title>
-<meta name="description" content="AI predicts how high the Brazos could rise at Richmond, Texas over the next seven days, and maps where the water could go.">
+<title>FloodGuard: Brazos River flood forecast for Fort Bend County, Texas</title>
+<meta name="description" content="See how high the Brazos River could rise this week, how deep the water could get at your address, and what to do next.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%230e2230'/%3E%3Cpath d='M0 19q4-4 8 0t8 0 8 0 8 0v13H0z' fill='%231b78bd'/%3E%3Cpath d='M12 5h8v4h-8z' fill='%23ffd23f'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#map-view">Skip to the flood map</a>
 <div id="alarm" role="alert" hidden></div>
 <header class="top">
   <a class="name" href="#map-view">FloodGuard</a>
-  <nav aria-label="Page"><a href="#map-view">Flood map</a><a href="#ai">The AI</a><a href="#software">Software</a></nav>
+  <nav aria-label="Page"><a href="#map-view"><span>Flood </span>map</a><a href="#ai"><span>How the </span>AI<span> works</span></a><a href="#software">Software</a><a href="valley.html" id="open3d" target="fg3d">3D view</a></nav>
   <p id="fresh" aria-live="polite"></p>
 </header>
 
 <main id="map-view">
-  <div class="panel">
-   <div class="intro">
-    <h1 id="verdict" aria-live="polite">Reading the river and the weather…</h1>
-    <p id="live"></p>
-    <dl class="peaks" id="peaks"></dl>
-    <p class="why"><a href="#ai">See how the AI got this number</a></p>
-
-   </div>
-   <div class="controls">
+  <div class="sheet" id="sheet">
     <form id="find">
-      <label for="q">Is my address at risk?</label>
+      <label for="q">How deep could it get at your address?</label>
       <div><input id="q" autocomplete="street-address" placeholder="Street and city"><button>Check</button></div>
       <p id="found" aria-live="polite"></p>
     </form>
+    <section id="place" aria-live="polite" hidden></section>
     <div id="watch"></div>
-
-    <section>
-      <h2 id="level"></h2>
-      <div class="jumps" id="jumps"></div>
-      <div class="rainrow"><label for="rain">Rain in one day</label><output id="rainout"></output><input id="rain" type="range" min="0" max="20" step="1" value="0"></div>
-      <div class="rank"><h3>Hardest-hit neighborhoods</h3>
-        <label>Rank by <select id="sort"><option value="people">people</option><option value="need">vulnerability</option><option value="depth">depth</option><option value="street">street water</option></select></label></div>
-      <p id="sorthelp"></p>
-      <div id="detail" hidden></div>
-      <ol id="areas"></ol>
-      <p id="impact"></p>
-      <details id="d-roads"><summary></summary><ul id="roads" class="list"></ul></details>
-      <details id="d-places"><summary></summary><ul id="places" class="list"></ul></details>
-    </section>
-   </div>
+    <div id="home">
+      <h1 id="verdict">Reading the river and the weather…</h1>
+      <p id="live"></p>
+      <section id="areas-box">
+        <h2 id="level"></h2>
+        <div class="rank"><label>Rank by <select id="sort"><option value="people">people</option><option value="need">vulnerability</option><option value="depth">depth</option><option value="street">street water</option></select></label></div>
+        <p id="sorthelp"></p>
+        <div id="detail" hidden></div>
+        <ol id="areas"></ol>
+        <details id="d-nws"><summary id="nws"></summary><p id="impact"></p></details>
+        <details id="d-roads"><summary></summary><ul id="roads" class="list"></ul></details>
+        <details id="d-places"><summary></summary><ul id="places" class="list"></ul></details>
+        <details><summary>Add heavy rain (experimental)</summary><div class="rainrow"><label for="rain">Rain in one day</label><output id="rainout"></output><input id="rain" type="range" min="0" max="20" step="1" value="0"></div></details>
+      </section>
+    </div>
   </div>
-  <div class="stage"><p>Drag the river</p>
-    <div id="staff" role="slider" tabindex="0" aria-label="River level at Richmond" aria-orientation="vertical" aria-valuemin="5" aria-valuemax="58"></div></div>
-  <div class="mapbox"><div id="map" aria-label="Flood map"></div><ul id="legend" aria-label="Map key"></ul></div>
+  <div class="mapbox">
+    <div id="map" aria-label="Flood map"></div>
+    <div class="layers" id="layers" role="group" aria-label="Map background"></div>
+    <p id="shot" hidden></p>
+    <div class="stage"><p>River, ft</p><div id="staff" role="slider" tabindex="0" aria-label="River level at Richmond" aria-orientation="vertical" aria-valuemin="5" aria-valuemax="58"></div></div>
+    <details id="key-box" open><summary>Map key</summary><ul id="legend"></ul></details>
+    <div class="dock">
+      <p><strong id="docktitle"></strong><span>Click the map to see the depth and what to do</span></p>
+      <div class="jumps" data-jumps role="group" aria-label="River level"></div>
+    </div>
+  </div>
 </main>
 
 <section id="ai" class="band">
-  <h2>How the AI made this forecast</h2>
-  <p class="lead" id="ran">Two machine learning models do the predicting. One forecasts the river. The other marks where the water is likely to go.</p>
+  <div class="open"><h2>Four AI models read the river, the rain and the satellites</h2>
+  <p id="ran">Every three hours they get new data and predict again. Here is what they read, how they were trained, and how often they are wrong.</p></div>
+
+  <div class="two flowmap">
+    <div><h3>What they read</h3><ul class="reads" id="reads"></ul></div>
+    <div><h3>What they said this time</h3><ul class="models" id="models"></ul></div>
+  </div>
 
   <div class="step">
-    <h3>First, it reads the whole river</h3>
-    <p>Rain near Waco can take days to reach Richmond. So the software checks the river's flow and the rain forecast all the way down.</p>
+    <h3>The river, from Waco to Richmond</h3>
+    <p>Rain near Waco can take days to get here. So the river model checks the flow at seven gauges and the rain in between.</p>
     <ol class="basin" id="basin"></ol>
   </div>
 
   <div class="step">
-    <h3><b class="ai">AI</b>Then the first model predicts the river</h3>
-    <p>It learned from <span id="n-days">thousands of</span> days of rain and river records. Pick a day to see what moved its prediction.</p>
+    <h3>Why it predicted that level</h3>
+    <p>Pick a day to see what pushed the prediction up or down.</p>
     <div class="days" id="days" role="group" aria-label="Forecast day"></div>
     <div class="two">
       <figure><svg id="chart" viewBox="0 0 572 280" role="img"></svg><figcaption id="key"></figcaption></figure>
@@ -73,61 +82,74 @@
     </div>
   </div>
 
+  <div class="space" id="space">
+    <div><h3>The Brazos from space</h3><p id="spacetext"></p><div class="picks" id="spacepick" role="group" aria-label="Satellite picture"></div></div>
+    <div class="shot"><img id="spaceimg" alt=""><img id="spacetop" alt="" hidden></div>
+  </div>
+
+  <div class="step" id="training">
+    <h3>How we trained them</h3>
+    <p>The models are already trained. We showed them years of real records, then tested them on years, floods or land they had never seen. The three-hour updates give them new data, but don't retrain them. We retrain when there is a new flood to learn from.</p>
+    <div class="scroll"><table id="trained"></table></div>
+  </div>
+
   <div class="step">
-    <h3><b class="ai">AI</b>The second model marks where water is likely</h3>
-    <p>Terrain alone shows everywhere the river could reach, which is too much to act on. The model studied <span id="n-images">radar images of</span> past floods to mark the places most likely to flood. It misses some land that does flood, so the main map shows both.</p>
-    <div class="jumps" id="cmp" role="group" aria-label="River level to compare"></div>
-    <div class="two maps">
-      <figure><canvas id="before" role="img" aria-label="Flood area from terrain only"></canvas><figcaption id="cap-before"></figcaption></figure>
-      <figure><canvas id="after" role="img" aria-label="Flood area the AI marks as likely"></canvas><figcaption id="cap-after"></figcaption></figure>
+    <h3>How often are they right?</h3>
+    <div class="two">
+      <div><h4>River level</h4><p>Average miss in 2024 and 2025 when the river was at 30 ft or more, using only the weather forecasts available at the time.</p><div class="scroll"><table id="t-river"></table></div></div>
+      <div><h4>Flood chance</h4><p>When the model gave a chance, this is how often it came true.</p><div class="scroll"><table id="t-chance"></table></div></div>
+      <div><h4>Flood map</h4><p>How closely each map matched the satellite, on floods the model had never seen. 100% would be perfect.</p>
+        <svg id="passes" viewBox="0 0 440 330" role="img"></svg><p class="key"><span><i class="o"></i>Terrain only</span><span><i class="f"></i>With AI</span></p></div>
+      <div><h4>Water depth</h4><div id="usgs"></div></div>
     </div>
   </div>
 
   <div class="step">
-    <h3>How often is it right?</h3>
-    <div class="two">
-      <div><p>We tested the river model on 2024 and 2025, using only the weather forecasts available at the time. This is its average miss when the river was high, at 30 ft or more.</p><table id="t-river"></table></div>
-      <div><p>We tested the map model on floods it had never seen. This is how closely its map matched the satellite. 100% would be a perfect match.</p>
-        <svg id="passes" viewBox="0 0 440 330" role="img"></svg>
-        <p class="key"><span><i class="o"></i>Terrain only</span><span><i class="f"></i>With AI</span></p></div>
-    </div>
-    <p class="miss"><strong>Its biggest miss was Hurricane Harvey.</strong> Five days ahead, the river model predicted about 26 ft and the river reached 52 ft. That is why the official forecast always appears next to ours.</p>
+    <h3>Safety checks on this forecast</h3>
+    <p>These run by themselves every time. If the river gauge is down or its reading is old, we keep the last forecast and show its age.</p>
+    <ul class="checks" id="checks"></ul>
+  </div>
+
+  <div class="step limits">
+    <h3>When not to trust it</h3>
+    <ul>
+      <li><strong>In extreme floods.</strong> Five days before Harvey, the river model expected about 26 ft. The river reached 52 ft that day.</li>
+      <li><strong>Behind levees.</strong> We assume they hold, and don't model what happens if one fails.</li>
+      <li><strong>For one building.</strong> Each map square is about 30 m wide. Your floor may be higher or lower than the ground around it.</li>
+      <li><strong>In towns and under trees.</strong> Radar can't see water well there, so we can't check the map as closely.</li>
+      <li><strong>For creeks and storm drains.</strong> They can flood when the Brazos doesn't.</li>
+      <li><strong>In the 3D view.</strong> Heights are stretched 20 times so the low valley shows, and the houses are markers.</li>
+      <li><strong>As an official warning.</strong> FloodGuard is a student research prototype. No agency has reviewed or approved it. For warnings and evacuation orders, follow the <a href="https://water.noaa.gov/gauges/rmot2">National Weather Service</a> and <a href="https://www.fbcoem.org/">Fort Bend County</a>.</li>
+    </ul>
   </div>
 </section>
 
 <section id="software" class="band deep">
-  <h2>Software and data</h2>
-  <p class="lead">Every three hours, the first two programs collect new readings and predict the river again. This page then loads the new forecast by itself.</p>
-  <table class="parts">
-    <thead><tr><th>What it does</th><th>How</th><th>Program</th></tr></thead>
+  <h2>The software</h2>
+  <p class="lead">There is no chatbot and no paid AI service here. We trained the models ourselves, and a scheduled job runs them every three hours.</p>
+  <div class="scroll"><table class="parts">
+    <thead><tr><th>What it does</th><th>How</th><th>When</th><th>Program</th></tr></thead>
     <tbody>
-      <tr><td>Collects weather and river readings</td><td>14 rain points and seven river gauges</td><td>river_data.py</td></tr>
-      <tr><td><b class="ai">AI</b>Predicts the river for seven days</td><td>Ridge regression and XGBoost, averaged</td><td>river_model.py, forecast.py</td></tr>
-      <tr><td><b class="ai">AI</b>Marks likely flooding</td><td>XGBoost trained on Sentinel-1 radar images</td><td>train.py</td></tr>
-      <tr><td>Maps possible flooding</td><td>Ground height, following water only where it has a path</td><td>terrain.py</td></tr>
-      <tr><td>Finds street water (experimental)</td><td>Low spots that fill with rain</td><td>ponding.py</td></tr>
-      <tr><td>Ranks neighborhoods</td><td>Buildings, people and the CDC vulnerability index</td><td>impact.py</td></tr>
-      <tr><td>Alerts a saved address</td><td>Compares both forecasts with that spot, while the page is open</td><td>alert.js</td></tr>
+      <tr><td>Collects weather and river readings</td><td>14 rain points and seven river gauges</td><td>Every 3 hours</td><td>river_data.py</td></tr>
+      <tr><td><b class="ai">AI</b>Predicts the river for seven days</td><td>Ridge regression and XGBoost, averaged</td><td>Every 3 hours</td><td>river_model.py, forecast.py</td></tr>
+      <tr><td><b class="ai">AI</b>Works out the chance of each level</td><td>Logistic regression on past forecasts</td><td>Every 3 hours</td><td>chance.py</td></tr>
+      <tr><td><b class="ai">AI</b>Finds water in new satellite passes</td><td>XGBoost on Sentinel-1 radar</td><td>Every new pass</td><td>satellite.py</td></tr>
+      <tr><td><b class="ai">AI</b>Marks where flooding is likely</td><td>XGBoost trained on radar images of past floods</td><td>Built ahead</td><td>train.py, export.py</td></tr>
+      <tr><td>Maps possible flooding and depth</td><td>Ground height, following water only where it has a path</td><td>Built ahead</td><td>terrain.py</td></tr>
+      <tr><td>Finds street water (experimental)</td><td>Low spots that fill with rain</td><td>Built ahead</td><td>ponding.py</td></tr>
+      <tr><td>Ranks neighborhoods</td><td>Buildings, people and the CDC vulnerability index</td><td>Built ahead</td><td>impact.py</td></tr>
+      <tr><td>Checks depths against Harvey</td><td>Water marks and depth maps surveyed by USGS</td><td>Built ahead</td><td>usgs_check.py</td></tr>
+      <tr><td>Draws the 3D valley</td><td>Blender, from the same ground heights and water levels</td><td>Built ahead</td><td>scene.py, render.py</td></tr>
+      <tr><td>Alerts a saved address</td><td>Compares both forecasts with that spot</td><td>While the page is open</td><td>alert.js</td></tr>
     </tbody>
-  </table>
-  <p>The flood maps, building counts and trained models are built ahead of time, so they don't change with each run.</p>
+  </table></div>
   <div class="two">
     <div><h3>Built with</h3>
-      <p>Python, XGBoost, NumPy, SciPy, scikit-image, Rasterio and Shapely for the models and maps. JavaScript and MapLibre GL for this site.</p>
+      <p>Python, XGBoost, NumPy, SciPy, scikit-image, Rasterio and Shapely for the models and maps. Blender for the 3D valley. JavaScript and MapLibre GL for this site.</p>
       <p>Every outside source goes through <a href="adapters.js">one adapter file</a>, so another backend can be plugged in. <a href="https://github.com/BhuvanBujala/NextGen-STEM-Hackathon">See the code on GitHub</a>.</p></div>
     <div><h3>Data sources</h3>
-      <p>Weather from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). River levels from USGS and the National Weather Service. Terrain from USGS 3DEP, flood profile from FEMA, levees from the US Army Corps of Engineers. Modified Copernicus Sentinel data via Microsoft Planetary Computer. Land cover from ESA WorldCover. Buildings from FEMA USA Structures. Vulnerability from CDC/ATSDR SVI 2022. Roads and places © OpenStreetMap contributors. Address search by Nominatim, which receives what you type.</p></div>
+      <p>Weather from <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). River levels from USGS and the National Weather Service. Terrain from USGS 3DEP, flood profile from FEMA, levees from the US Army Corps of Engineers. Harvey water marks from <a href="https://doi.org/10.5066/F7VH5N3N">USGS</a>. Modified Copernicus Sentinel data via Microsoft Planetary Computer. Weather satellite images from NOAA GOES-East via NASA GIBS. Land cover from ESA WorldCover. Buildings from FEMA USA Structures. Vulnerability from CDC/ATSDR SVI 2022. Roads and places © OpenStreetMap contributors. Address search by Nominatim, which receives what you type.</p></div>
   </div>
-  <h3>What it can't tell you</h3>
-  <ul class="limits">
-    <li>Whether one building will flood. Each map square is about 30 m wide.</li>
-    <li>What happens if a levee fails. We assume they hold.</li>
-    <li>How accurate it is in towns or under trees. Radar can't see water well there.</li>
-    <li>When creeks will flood, or how well storm drains will cope.</li>
-    <li>Every trouble spot. The Weather Service says FM 723 floods at 52 ft and Second St at 51 ft, but our map shows 57 to 58 ft.</li>
-    <li>How extreme floods behave. No image we tested against was above 53.4 ft.</li>
-  </ul>
-  <p class="end">FloodGuard is a student research prototype. For warnings and evacuation orders, follow the <a href="https://water.noaa.gov/gauges/rmot2">National Weather Service</a> and <a href="https://www.fbcoem.org/">Fort Bend County</a>.</p>
 </section>
 <script src="vendor/maplibre-gl.js"></script>
 <script src="adapters.js"></script>

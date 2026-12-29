@@ -28,13 +28,17 @@ def main():
     ai = likely_stage(); reach = np.where(g["dom"], np.maximum(g["reach"], 0), 99)
     enc = lambda s: np.where(s > 58, 255, np.clip(np.ceil(s * Q), 0, 254)).astype("u1")
     water = (c["water"] > .5) | (reach <= 0)
-    # flags: 1 levee-protected, 2 modelled, 4 satellite can verify here, 8 permanent water
-    flags = (g["lev"] * 1 + g["dom"] * 2 + (g["dom"] & (L["20170830"] != 255)) * 4 + water * 8).astype("u1")
+    # flags: 1 levee-protected, 2 modelled, 4 satellite can verify here, 8 permanent water, 16 inside the river corridor we study
+    flags = (g["lev"] * 1 + g["dom"] * 2 + (g["dom"] & (L["20170830"] != 255)) * 4 + water * 8 + (g["dist"] < 9000) * 16).astype("u1")
     tf, W3, H3 = calculate_default_transform(CRS, "EPSG:3857", M.w, M.h, X0, Y0, X1, Y1, resolution=34)
     def warp(a):
         o = np.zeros((H3, W3), "u1"); reproject(a, o, src_transform=SRC, src_crs=CRS, dst_transform=tf, dst_crs="EPSG:3857", resampling=Resampling.nearest); return o
     A, R, F = warp(enc(ai)), warp(enc(reach)), warp(flags); A[F == 0] = 255; R[F == 0] = 255
     Image.fromarray(np.dstack([A, R, F])).save(OUT / "flood.png", optimize=True)
+    t = np.load(RAW / "terrain.npz"); lo, s1 = t["lohi"]; med = lambda a: np.median(a.reshape(M.h, 3, M.w, 3), axis=(1, 3))
+    # depth at level s = (s - level that reaches the ground) x local rise per foot at the gauge
+    rise = med(np.maximum(t["hi"] - t["ref"], 5) / (s1 - lo)); np.save(RAW / "rise30.npy", rise.astype("f4"))
+    Image.fromarray(np.dstack([warp(np.clip(np.round(g["own"] * Q), 0, 254).astype("u1")), warp(np.clip(np.round(rise * 100), 1, 255).astype("u1")), np.zeros_like(F)])).save(OUT / "depth.png", optimize=True)
     sat = [warp(np.where(~g["dom"], 2, np.where(L[d] == 255, 2, L[d])).astype("u1") + 1) for d in ("20170829", "20170830", "20170905")]
     Image.fromarray(np.dstack([np.where(s == 0, 3, s) for s in sat]).astype("u1") * 60).save(ROOT / "pipeline" / "harvey.png", optimize=True)
 
@@ -78,7 +82,8 @@ def main():
         # a road counts once about 300 m of it is in the zone, so one stray cell cannot trigger it
         a = sorted(p, key=lambda q: q[0]); r = sorted(p, key=lambda q: q[1])
         if len(p) >= 10 and min(a[9][0], r[9][1]) < 255: rl.append(dict(name=n, likely=a[9][0], possible=r[9][1], lon=round(r[4][2], 5), lat=round(r[4][3], 5)))
-    meta = dict(bounds=[w0, s0, e0, n0], merc=list(b), size=[W3, H3], q=Q, categories={k: x["stage"] for k, x in nws["categories"].items()}, impacts=nws["impacts"],
+    us = json.loads((ROOT / "pipeline" / "usgs_metrics.json").read_text())
+    meta = dict(depth_range=[us["depth"]["low"], us["depth"]["high"]], usgs=us, bounds=[w0, s0, e0, n0], merc=list(b), size=[W3, H3], q=Q, categories={k: x["stage"] for k, x in nws["categories"].items()}, impacts=nws["impacts"],
                 harvey=[[x, y] for x, y in v[::8]], passes=met["passes"], importance=met["importance"], river_test={k: [round(v["real_high_mae"], 1), round(v["real_high_persist"], 1)] for k, v in json.loads((ROOT / "pipeline" / "river_metrics.json").read_text()).items()}, roads=sorted(rl, key=lambda r: min(r["possible"], r["likely"])), places=places)
     (OUT / "meta.json").write_text(json.dumps(meta, separators=(",", ":")), encoding="utf-8")
     print("size", W3, H3, "roads", len(rl), "places", len(places), {f.name: f.stat().st_size // 1024 for f in OUT.iterdir()})

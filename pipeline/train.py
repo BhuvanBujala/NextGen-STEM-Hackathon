@@ -7,9 +7,9 @@ from grid import *
 from labels import h, w, agg
 from terrain import river_line
 
-FEATURES = ["margin", "own_margin", "stage", "barrier", "dist", "river_km", "slope", "relief", "tree", "built", "wetland"]
+FEATURES = ["margin", "own_margin", "stage", "barrier", "dist", "slope", "relief", "tree", "built", "wetland"]
 # More water can never make a cell less likely to flood, so the slider always behaves sensibly.
-MONO = (1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0)
+MONO = (1, 1, 1, 0, 0, 0, 0, 0, 0, 0)
 PARAMS = dict(objective="binary:logistic", max_depth=5, eta=0.08, subsample=0.7, colsample_bytree=0.8, min_child_weight=30,
               reg_lambda=5, tree_method="hist", monotone_constraints=MONO, nthread=8, seed=0)
 ROUNDS = 200
@@ -32,14 +32,15 @@ st = static()
 
 def X(stage, k):
     r, o = np.clip(g["reach"][k], 0, 80), g["own"][k]
-    return np.c_[stage - r, stage - o, np.full(r.shape, stage), np.clip(r - o, -5, 40), g["dist"][k], st["river_km"][k], st["slope"][k],
+    return np.c_[stage - r, stage - o, np.full(r.shape, stage), np.clip(r - o, -5, 40), g["dist"][k], st["slope"][k],
                  st["relief"][k], c["tree"][k], c["built"][k], c["wetland"][k]].astype("f4")
 seen = {d: g["dom"] & (L[d] != 255) for d in FLOODS}
 D = {d: (X(FLOODS[d][1], seen[d]), (L[d][seen[d]] == 1)) for d in FLOODS}
 base = {d: (g["reach"][seen[d]] <= FLOODS[d][1]) for d in FLOODS}
 
 def fit(days):
-    return xgb.train(PARAMS, xgb.DMatrix(np.vstack([D[d][0] for d in days]), np.concatenate([D[d][1] for d in days]), feature_names=FEATURES), ROUNDS)
+    w = np.concatenate([np.full(len(D[d][1]), 1 / len(D[d][1]), "f4") for d in days]); w /= w.mean()  # every image counts the same
+    return xgb.train(PARAMS, xgb.DMatrix(np.vstack([D[d][0] for d in days]), np.concatenate([D[d][1] for d in days]), weight=w, feature_names=FEATURES), ROUNDS)
 def pred(m, d): return m.predict(xgb.DMatrix(D[d][0], feature_names=FEATURES))
 def score(p, y):
     tp, fp, fn = int((p & y).sum()), int((p & ~y).sum()), int((~p & y).sum())

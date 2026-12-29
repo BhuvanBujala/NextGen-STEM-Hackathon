@@ -1,15 +1,15 @@
 {
- "made": "2026-12-29T12:23-06:00",
+ "made": "2026-12-29T12:46-06:00",
  "river": {
-  "level": 8.54,
-  "time": "2026-12-29T10:15:00.000-06:00"
+  "level": 8.5,
+  "time": "2026-12-29T11:15:00.000-06:00"
  },
  "days": [
   {
    "day": "2026-12-30",
    "level": 8.5,
    "low": 8.1,
-   "high": 8.8,
+   "high": 8.7,
    "start": 0.04,
    "why": {
     "Richmond's level now and lately": 0.74,
@@ -21,11 +21,11 @@
   {
    "day": "2026-12-31",
    "level": 8.4,
-   "low": 7.8,
+   "low": 7.7,
    "high": 8.9,
    "start": 0.16,
    "why": {
-    "Richmond's level now and lately": 1.69,
+    "Richmond's level now and lately": 1.7,
     "River flow upstream": -1.57,
     "Rain that already fell": -0.26,
     "Rain in the forecast": -0.14
@@ -38,8 +38,8 @@
    "high": 9.0,
    "start": 0.3,
    "why": {
-    "Richmond's level now and lately": 2.34,
-    "River flow upstream": -2.08,
+    "Richmond's level now and lately": 2.37,
+    "River flow upstream": -2.1,
     "Rain that already fell": -0.43,
     "Rain in the forecast": -0.39
    }
@@ -51,8 +51,8 @@
    "high": 9.0,
    "start": 0.43,
    "why": {
-    "Richmond's level now and lately": 2.8,
-    "River flow upstream": -2.36,
+    "Richmond's level now and lately": 2.85,
+    "River flow upstream": -2.38,
     "Rain that already fell": -0.58,
     "Rain in the forecast": -0.74
    }
@@ -64,8 +64,8 @@
    "high": 9.0,
    "start": 0.56,
    "why": {
-    "Richmond's level now and lately": 2.99,
-    "River flow upstream": -2.4,
+    "Richmond's level now and lately": 3.04,
+    "River flow upstream": -2.42,
     "Rain that already fell": -0.62,
     "Rain in the forecast": -1.16
    }
@@ -77,8 +77,8 @@
    "high": 9.1,
    "start": 0.65,
    "why": {
-    "Richmond's level now and lately": 3.0,
-    "River flow upstream": -2.29,
+    "Richmond's level now and lately": 3.05,
+    "River flow upstream": -2.3,
     "Rain that already fell": -0.54,
     "Rain in the forecast": -1.41
    }
@@ -90,9 +90,9 @@
    "high": 9.3,
    "start": 0.73,
    "why": {
-    "Richmond's level now and lately": 3.02,
-    "River flow upstream": -2.27,
-    "Rain that already fell": -0.3,
+    "Richmond's level now and lately": 3.07,
+    "River flow upstream": -2.29,
+    "Rain that already fell": -0.31,
     "Rain in the forecast": -1.98
    }
   }
@@ -150,7 +150,7 @@
   },
   "flow": {
    "richmond": [
-    632,
+    611,
     695
    ],
    "hempstead": [
@@ -158,7 +158,7 @@
     580
    ],
    "bryan": [
-    405,
+    401,
     417
    ],
    "cameron": [
@@ -178,5 +178,223 @@
     0
    ]
   }
- }
+ },
+ "chance": [
+  [
+   12,
+   0.019
+  ],
+  [
+   13,
+   0.009
+  ],
+  [
+   14,
+   0.005
+  ],
+  [
+   15,
+   0.002
+  ],
+  [
+   16,
+   0.001
+  ],
+  [
+   17,
+   0.001
+  ],
+  [
+   18,
+   0.0
+  ],
+  [
+   19,
+   0.0
+  ],
+  [
+   20,
+   0.0
+  ],
+  [
+   21,
+   0.0
+  ],
+  [
+   22,
+   0.0
+  ],
+  [
+   23,
+   0.0
+  ],
+  [
+   24,
+   0.0
+  ],
+  [
+   25,
+   0.0
+  ],
+  [
+   26,
+   0.0
+  ],
+  [
+   27,
+   0.0
+  ],
+  [
+   28,
+   0.0
+  ],
+  [
+   29,
+   0.0
+  ],
+  [
+   30,
+   0.0
+  ],
+  [
+   31,
+   0.0
+  ],
+  [
+   32,
+   0.0
+  ],
+  [
+   33,
+   0.0
+  ],
+  [
+   34,
+   0.0
+  ],
+  [
+   35,
+   0.0
+  ],
+  [
+   36,
+   0.0
+  ],
+  [
+   37,
+   0.0
+  ],
+  [
+   38,
+   0.0
+  ],
+  [
+   39,
+   0.0
+  ],
+  [
+   40,
+   0.0
+  ],
+  [
+   41,
+   0.0
+  ],
+  [
+   42,
+   0.0
+  ],
+  [
+   43,
+   0.0
+  ],
+  [
+   44,
+   0.0
+  ],
+  [
+   45,
+   0.0
+  ],
+  [
+   46,
+   0.0
+  ],
+  [
+   47,
+   0.0
+  ],
+  [
+   48,
+   0.0
+  ],
+  [
+   49,
+   0.0
+  ],
+  [
+   50,
+   0.0
+  ],
+  [
+   51,
+   0.0
+  ],
+  [
+   52,
+   0.0
+  ],
+  [
+   53,
+   0.0
+  ],
+  [
+   54,
+   0.0
+  ],
+  [
+   55,
+   0.0
+  ],
+  [
+   56,
+   0.0
+  ]
+ ],
+ "sources": [
+  {
+   "name": "Open-Meteo",
+   "what": "Rain at 14 places, past 60 days and next 7",
+   "n": 952,
+   "time": "2026-12-29T12:46-06:00"
+  },
+  {
+   "name": "USGS river gauges",
+   "what": "Height and flow at seven gauges",
+   "n": 488,
+   "time": "2026-12-29T11:15:00.000-06:00"
+  }
+ ],
+ "checks": [
+  {
+   "name": "All river gauges reported",
+   "ok": true,
+   "text": "7 of 7 sent a reading in the last two days"
+  },
+  {
+   "name": "Forecast is physically possible",
+   "ok": true,
+   "text": "Biggest one-day change is 0.3 ft"
+  },
+  {
+   "name": "Conditions look like its training",
+   "ok": true,
+   "text": "All readings are within the range it learned from"
+  },
+  {
+   "name": "Agrees with the Weather Service",
+   "ok": true,
+   "text": "Peaks are 0.1 ft apart"
+  }
+ ]
 }

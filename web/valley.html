@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FloodGuard 3D view: the Brazos valley filling up</title>
+<meta name="description" content="A 3D model of the Brazos River valley in Fort Bend County as the river rises from 8 ft to Hurricane Harvey's level.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%230e2230'/%3E%3Cpath d='M0 19q4-4 8 0t8 0 8 0 8 0v13H0z' fill='%231b78bd'/%3E%3Cpath d='M12 5h8v4h-8z' fill='%23ffd23f'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Archivo;font-weight:100 900;font-stretch:62% 125%;src:url(vendor/archivo.woff2) format("woff2");font-display:swap}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#0e2230;color:#fff;font:400 1.0625rem/1.4 Archivo,system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+header,footer{padding:18px clamp(16px,3vw,44px);display:flex;align-items:center;gap:12px 28px;flex-wrap:wrap}
+a{color:#fff}header a{font-weight:800;font-stretch:118%;font-size:1.25rem;letter-spacing:-.02em;text-decoration:none}
+header p{margin:0;color:#c3d5df}
+header button{margin-left:auto}
+button{font:600 1rem/1.2 Archivo,sans-serif;color:#fff;background:#23404f;border:0;border-radius:4px;min-height:44px;padding:4px 16px;cursor:pointer}
+button:hover{background:#31566a}button small{display:block;font-weight:400;font-size:.875rem}
+button[aria-pressed=true]{background:#fff;color:#0e2230}
+:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+main{position:relative;display:grid;place-items:center;min-height:0;container-type:size}
+.view{position:relative;aspect-ratio:16/9;width:min(100cqw,177.78cqh)}
+video{position:absolute;inset:0;width:100%;height:100%;display:block}
+.view span{position:absolute;left:0;top:0;will-change:transform;background:#fff;color:#0e2230;border-radius:3px;font-weight:600;font-size:.9375rem;line-height:1;padding:5px 8px;white-space:nowrap}
+#say{position:absolute;left:clamp(16px,3vw,44px);bottom:12px;margin:0}
+#say strong{display:block;font-weight:700;font-stretch:112%;font-size:clamp(2.75rem,7vw,6rem);line-height:.95;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#say em{font-style:normal;font-size:1.1875rem}
+#level{flex:1 1 260px;appearance:none;height:44px;margin:0;background:none;cursor:pointer}
+#level::-webkit-slider-runnable-track{height:12px;border-radius:2px;background:linear-gradient(90deg,#3f9fe0 var(--p,0%),#35505f 0)}
+#level::-moz-range-track{height:12px;border-radius:2px;background:linear-gradient(90deg,#3f9fe0 var(--p,0%),#35505f 0)}
+#level::-webkit-slider-thumb{appearance:none;width:18px;height:34px;margin-top:-11px;background:#ffd23f;border:0;border-radius:3px}
+#level::-moz-range-thumb{width:18px;height:34px;background:#ffd23f;border:0;border-radius:3px}
+#jumps{display:flex;gap:6px;flex-wrap:wrap}
+footer p{flex-basis:100%;margin:0;color:#c3d5df;font-size:.9375rem}
+#play{min-width:92px}
+@media (max-width:760px){header p{display:none}.view span{font-size:.6875rem;padding:3px 5px}#say{position:static;justify-self:start;padding:0 16px}main{align-content:center}footer{padding-bottom:20px}#jumps{display:grid;grid-template-columns:repeat(4,1fr);width:100%}#jumps button{padding:4px 2px;font-size:.9375rem}}
+</style>
+</head>
+<body>
+<header><a href="./">FloodGuard</a><p>The Brazos valley from Rosenberg to Sugar Land</p><button id="full">Full screen</button></header>
+<main>
+  <div class="view" id="view"><video id="film" src="valley/valley.mp4" poster="valley/poster.webp" muted playsinline preload="auto" aria-label="3D model of the valley. The river rises from 8 ft to 55 ft and spreads over fields and neighborhoods."></video></div>
+  <p id="say"><strong id="ft">8 ft</strong><em id="what"></em></p>
+</main>
+<footer>
+  <button id="play">Pause</button>
+  <input id="level" type="range" min="0" max="239" step="1" value="0" aria-label="River level at Richmond">
+  <div id="jumps" role="group" aria-label="River level"></div>
+  <p>Heights are stretched 20 times so the low valley shows. Houses are markers, not true sizes. This shows land low enough to flood at each level, assuming levees hold. It is not a forecast.</p>
+</footer>
+<script type="module">
+// The film runs 0-8 s up to Harvey's level, holds 2 s, then runs back down. Frame f of the rise is at f / 30 s.
+const $ = id => document.getElementById(id), film = $("film"), FPS = 30, N = 239, HOLD = 2;
+const { names, levels, at } = await (await fetch("valley/track.json")).json(), tags = names.map(n => { const e = document.createElement("span"); e.textContent = n; $("view").append(e); return e; });
+const now = t => { const f = t * FPS; return Math.max(0, Math.min(N, f <= N + HOLD * FPS ? f : 2 * N + HOLD * FPS - f)); };
+const what = l => l >= 55 ? "Hurricane Harvey, 2017" : l >= 50 ? "Major flooding" : l >= 48 ? "Moderate flooding" : l >= 45 ? "Minor flooding" : "Below flood level";
+let W = 0, H = 0, held = matchMedia("(prefers-reduced-motion:reduce)").matches; new ResizeObserver(([e]) => { W = e.contentRect.width; H = e.contentRect.height; draw(film.currentTime); }).observe($("view"));
+const goals = [["Low river", 8], ["Minor flood", 45], ["Major flood", 50], ["Harvey", 55.2]].map(([t, l]) => { const b = document.createElement("button"), s = document.createElement("small"), f = levels.findIndex(v => v >= l - .01); s.textContent = `${l} ft`; b.append(t, s); b.onclick = () => { pause(); film.currentTime = f / FPS + .001; }; $("jumps").append(b); return { b, f }; });
+function draw(t) {
+  const f = now(t), i = Math.floor(f), j = Math.min(N, i + 1), k = f - i, l = levels[i];
+  tags.forEach((e, n) => { const [x, y] = at[i][n], [u, v] = at[j][n]; e.style.transform = `translate(${(x + (u - x) * k) * W}px,${(y + (v - y) * k) * H}px) translate(-50%,-50%)`; });
+  $("ft").textContent = `${l.toFixed(l < 40 ? 0 : 1).replace(/\.0$/, "")} ft`; $("what").textContent = what(l); $("level").value = i; $("level").style.setProperty("--p", `${i / N * 100}%`); $("level").setAttribute("aria-valuetext", `${l.toFixed(1)} ft, ${what(l)}`);
+  goals.forEach(g => g.b.setAttribute("aria-pressed", film.paused && Math.abs(i - g.f) < 2));
+}
+const label = () => { $("play").textContent = film.paused ? "Play" : "Pause"; draw(film.currentTime); };
+const pause = () => { held = true; film.pause(); }, play = () => { held = false; film.play().catch(label); };
+const each = (_, m) => { draw(m.mediaTime); film.requestVideoFrameCallback(each); };
+if (film.requestVideoFrameCallback) film.requestVideoFrameCallback(each); else film.ontimeupdate = () => draw(film.currentTime);
+film.onplay = film.onpause = film.onseeked = label; film.onended = () => { film.currentTime = 0; play(); };
+$("play").onclick = () => film.paused ? play() : pause(); $("level").oninput = e => { pause(); film.currentTime = +e.target.value / FPS + .001; };
+$("full").hidden = !document.documentElement.requestFullscreen; $("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+document.onfullscreenchange = () => { $("full").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; };
+document.onvisibilitychange = () => document.hidden ? film.pause() : held || play();
+label(); if (!held) play();
+</script>
+</body>
+</html>

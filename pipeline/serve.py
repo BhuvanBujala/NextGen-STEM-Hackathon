@@ -12,16 +12,19 @@ class Site(http.server.SimpleHTTPRequestHandler):
     def end_headers(self): self.send_header("Cache-Control", "no-cache"); super().end_headers()
     def log_message(self, *a): pass
 
+class Server(http.server.ThreadingHTTPServer): request_queue_size = 128  # the default of 5 drops files when a few people load the page at once
+
 def refresh():
     while True:
         age = time.time() - FILE.stat().st_mtime if FILE.exists() else EVERY
         if age < EVERY: time.sleep(EVERY - age); continue
-        try: ok = subprocess.run([sys.executable, str(ROOT / "pipeline" / "forecast.py")], timeout=600).returncode == 0
-        except subprocess.TimeoutExpired: ok = False
+        for job in ("satellite.py", "forecast.py"):  # the forecast goes last: its result decides whether to retry
+          try: ok = subprocess.run([sys.executable, str(ROOT / "pipeline" / job)], timeout=600).returncode == 0
+          except subprocess.TimeoutExpired: ok = False
         print("forecast updated" if ok else "forecast failed; trying again in 15 minutes", flush=True)
         if not ok: time.sleep(RETRY)
 
 if __name__ == "__main__":
     port = int(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("PORT", 8123)); host = os.environ.get("HOST", "127.0.0.1")
     threading.Thread(target=refresh, daemon=True).start(); print(f"http://localhost:{port}", flush=True)
-    http.server.ThreadingHTTPServer((host, port), functools.partial(Site, directory=str(ROOT / "web"))).serve_forever()
+    Server((host, port), functools.partial(Site, directory=str(ROOT / "web"))).serve_forever()

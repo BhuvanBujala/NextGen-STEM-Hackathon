@@ -1,7 +1,107 @@
 {
+ "trained": {
+  "river": "2026-12-29",
+  "chance": "2026-12-29",
+  "map": "2026-12-29",
+  "water": "2026-12-29"
+ },
+ "chance": {
+  "days": 6523,
+  "brier": 0.018257429783005878,
+  "brier_base": 0.03480253861609333,
+  "bins": [
+   {
+    "lo": 0,
+    "hi": 0.02,
+    "said": 0.001,
+    "happened": 0.002,
+    "n": 227310
+   },
+   {
+    "lo": 0.02,
+    "hi": 0.1,
+    "said": 0.048,
+    "happened": 0.046,
+    "n": 20272
+   },
+   {
+    "lo": 0.1,
+    "hi": 0.3,
+    "said": 0.177,
+    "happened": 0.169,
+    "n": 10714
+   },
+   {
+    "lo": 0.3,
+    "hi": 0.5,
+    "said": 0.391,
+    "happened": 0.435,
+    "n": 3885
+   },
+   {
+    "lo": 0.5,
+    "hi": 0.7,
+    "said": 0.599,
+    "happened": 0.598,
+    "n": 2814
+   },
+   {
+    "lo": 0.7,
+    "hi": 0.9,
+    "said": 0.804,
+    "happened": 0.763,
+    "n": 2954
+   },
+   {
+    "lo": 0.9,
+    "hi": 1,
+    "said": 0.932,
+    "happened": 0.931,
+    "n": 1063
+   }
+  ],
+  "flood_days": 63,
+  "flood45": {
+   "caught": 31,
+   "missed": 32,
+   "false": 20,
+   "quiet": 6386
+  }
+ },
+ "water": {
+  "examples": 590904,
+  "water": 50904,
+  "images": 9,
+  "found": 0.95,
+  "false_alarm": 0.0028,
+  "right": 0.97
+ },
+ "usgs": {
+  "marks": {
+   "n": 26,
+   "miss": 1.59,
+   "bias": 0.02,
+   "worst": 8.2
+  },
+  "area": {
+   "found": 0.854,
+   "right": 0.91,
+   "match": 0.787
+  },
+  "depth": {
+   "miss": 2.58,
+   "bias": -1.81,
+   "low": -1.3,
+   "high": 5.5
+  }
+ },
  "river": {
   "rows": 6527,
   "features": 58,
+  "years": [
+   2008,
+   2025
+  ],
   "drivers": [
    [
     "River flow upstream",
@@ -22,35 +122,41 @@
   ]
  },
  "map": {
-  "rows": 836148,
+  "rows": 3654939,
   "images": 9,
-  "features": 11,
+  "features": 10,
   "trees": 200,
-  "threshold": 0.4000000000000001,
+  "threshold": 0.25000000000000006,
+  "floods": [
+   "2015",
+   "2016",
+   "2019",
+   "2024"
+  ],
   "drivers": [
    [
     "River level minus the level that reaches this spot",
-    0.415
-   ],
-   [
-    "Position along the river",
-    0.156
+    0.532
    ],
    [
     "River level minus ground height",
-    0.138
-   ],
-   [
-    "Distance to the river",
-    0.137
+    0.261
    ],
    [
     "Slope",
-    0.06
+    0.068
    ],
    [
-    "Higher or lower than its surroundings",
+    "Distance to the river",
     0.039
+   ],
+   [
+    "Ridges in the way",
+    0.038
+   ],
+   [
+    "Tree cover",
+    0.02
    ]
   ]
  },
@@ -59,85 +165,85 @@
    "day": "20150531",
    "event": "2015",
    "stage": 49.51,
-   "base": 0.265,
-   "ai": 0.54
+   "base": 0.303,
+   "ai": 0.385
   },
   {
    "day": "20160419",
    "event": "2016",
    "stage": 42.79,
-   "base": 0.234,
-   "ai": 0.298
+   "base": 0.3,
+   "ai": 0.082
   },
   {
    "day": "20160606",
    "event": "2016",
    "stage": 50.66,
-   "base": 0.189,
-   "ai": 0.318
+   "base": 0.316,
+   "ai": 0.442
   },
   {
    "day": "20170829",
    "event": "2017",
    "stage": 49.72,
-   "base": 0.094,
-   "ai": 0.149
+   "base": 0.217,
+   "ai": 0.315
   },
   {
    "day": "20170830",
    "event": "2017",
    "stage": 53.35,
-   "base": 0.282,
-   "ai": 0.372
+   "base": 0.411,
+   "ai": 0.415
   },
   {
    "day": "20170905",
    "event": "2017",
    "stage": 42.82,
-   "base": 0.382,
-   "ai": 0.485
+   "base": 0.197,
+   "ai": 0.218
   },
   {
    "day": "20190510",
    "event": "2019",
    "stage": 47.99,
-   "base": 0.23,
-   "ai": 0.381
+   "base": 0.202,
+   "ai": 0.269
   },
   {
    "day": "20190515",
    "event": "2019",
    "stage": 43.51,
-   "base": 0.358,
-   "ai": 0.471
+   "base": 0.336,
+   "ai": 0.407
   },
   {
    "day": "20240507",
    "event": "2024",
    "stage": 41.31,
-   "base": 0.333,
-   "ai": 0.48
+   "base": 0.215,
+   "ai": 0.108
   },
   {
    "day": "20240512",
    "event": "2024",
    "stage": 45.9,
-   "base": 0.321,
-   "ai": 0.4
+   "base": 0.311,
+   "ai": 0.352
   },
   {
    "day": "20240519",
    "event": "2024",
    "stage": 43.74,
-   "base": 0.334,
-   "ai": 0.468
+   "base": 0.163,
+   "ai": 0.169
   },
   {
    "day": "20240524",
    "event": "2024",
    "stage": 44.13,
-   "base": 0.338,
-   "ai": 0.406
+   "base": 0.239,
+   "ai": 0.287
   }
  ]
 }

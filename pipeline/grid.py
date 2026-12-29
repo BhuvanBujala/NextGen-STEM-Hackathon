@@ -1,13 +1,13 @@
-"""Shared grid: Richmond / Rosenberg / Sugar Land, UTM 15N, 10 m working cells."""
+"""Shared grid: the Brazos through Fort Bend County, Simonton to Thompsons. UTM 15N, 10 m working cells."""
 from pathlib import Path
 from pyproj import Transformer
 from rasterio.transform import from_origin
 
 ROOT = Path(__file__).resolve().parent.parent
-RAW = ROOT / "data" / "raw"
+RAW = ROOT / "data" / "raw" / "wide"
 OUT = ROOT / "web" / "data"
 CRS = "EPSG:32615"
-WEST, SOUTH, EAST, NORTH = -95.86, 29.50, -95.62, 29.66  # lon/lat study area
+WEST, SOUTH, EAST, NORTH = -96.10, 29.34, -95.50, 29.80  # lon/lat study area
 RES = 10
 AGG = 3  # 10 m -> 30 m for scoring, AI and display
 

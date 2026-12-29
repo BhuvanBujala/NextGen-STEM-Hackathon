@@ -17,7 +17,7 @@ RIVER, RAIN = list(range(20, 59)), list(range(1, 21))
 def buildings():
     f = RAW / "buildings.npz"
     if f.exists(): return dict(np.load(f))
-    box = dict(where="1=1", geometry=f"{WEST},{SOUTH},{EAST},{NORTH}", geometryType="esriGeometryEnvelope", inSR=4326, spatialRel="esriSpatialRelIntersects", f="json")
+    box = dict(where="FIPS LIKE '48157%'", geometry=f"{WEST},{SOUTH},{EAST},{NORTH}", geometryType="esriGeometryEnvelope", inSR=4326, spatialRel="esriSpatialRelIntersects", f="json")
     n = requests.get(U, params=box | dict(returnCountOnly="true"), timeout=60).json()["count"]
     def page(o):
         for i in range(5):
@@ -44,6 +44,7 @@ def main():
     fl = np.array(Image.open(OUT / "flood.png")); o[(fl[..., 2] & 8) > 0] = 255; o[(fl[..., 0] == 255) & (fl[..., 2] == 0) & (o == 0)] = 255
     Image.fromarray(o).save(OUT / "pond.png", optimize=True)
 
+    near = (M.g["dom"] | M.g["lev"])[r, c]; rise = np.load(RAW / "rise30.npy")[r, c]
     names = {}
     for e in json.loads((RAW / "names.json").read_text(encoding="utf-8"))["elements"]:
         n, q = re.sub(r"\s*(First-Section| - .*)$", "", e["tags"]["name"]), e.get("center") or e
@@ -53,7 +54,7 @@ def main():
     sites = meta["places"]; pts = points(b["lon"], b["lat"]); tree = STRtree(pts); used, rows, feats = {}, [], []
     for f in json.loads((RAW / "svi.json").read_text())["features"]:
         g, p = shape(f["geometry"]), f["properties"]; i = tree.query(g, predicate="contains"); i = i[inside[i]]
-        if b["pop"][i].sum() < 200: continue
+        if b["pop"][i].sum() < 200 or near[i].mean() < .3: continue  # skip tracts mostly beyond the modeled river corridor
         ctr = np.median(b["lon"][i]), np.median(b["lat"][i])
         # name the area after where most of its people live
         share = np.bincount(owner[i], b["pop"][i], len(names)); top = np.argsort(-share)[:2]
@@ -65,7 +66,7 @@ def main():
         rows.append(dict(id=p["FIPS"], name=nm, lon=round(float(ctr[0]), 5), lat=round(float(ctr[1]), 5), pop=int(pop.sum()), bld=len(i), levee=round(float(LV[i].mean()), 2),
             svi=round(p["RPL_THEMES"], 2) if p["RPL_THEMES"] >= 0 else None, old=per("E_AGE65"), nocar=round(max(p["E_NOVEH"], 0) / max(p["E_HU"], 1), 3), poor=per("E_POV150"), dis=per("E_DISABL"),
             likely=cum(LK[i], RIVER, pop), possible=cum(PO[i], RIVER, pop), blikely=cum(LK[i], RIVER, one), bpossible=cum(PO[i], RIVER, one), pond=cum(PD[i], RAIN, pop), bpond=cum(PD[i], RAIN, one),
-            depth=[round(float(np.median(np.maximum(s - OW[i][PO[i] <= s], 0))), 1) if (PO[i] <= s).any() else 0 for s in RIVER],
+            depth=[round(float(np.median((np.maximum(s - OW[i], 0) * rise[i])[PO[i] <= s])), 1) if (PO[i] <= s).any() else 0 for s in RIVER],
             sites=[s["name"] for s in sites if g.contains(Point(s["lon"], s["lat"]))]))
         gs = g.simplify(.0004); feats.append(dict(type="Feature", id=len(rows) - 1, properties=dict(i=len(rows) - 1, name=nm), geometry=json.loads(json.dumps(gs.__geo_interface__), parse_float=lambda v: round(float(v), 5))))
     for nm, js in used.items():

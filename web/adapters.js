@@ -11,6 +11,7 @@ const Adapters = (() => {
     /** {made, river:{level,time}, days:[{day,level,low,high}], rain:[{day,inches,chance}], upstream_rain, read:{rain,flow}}; each day also has why:{input: feet} */
     forecast: () => json(`${base}/forecast.json?t=${Math.floor(Date.now() / 6e5)}`),
     /** Training facts for the AI section */ software: () => json(`${base}/software.json`),
+    /** Newest satellite passes: {radar:{time,new_acres,...}, color:{time,cloud}, box, checked} */ satellite: () => json(`${base}/satellite.json?t=${Math.floor(Date.now() / 6e5)}`),
     /** {level, time} from USGS */
     async river() {
       const d = await json("https://api.waterdata.usgs.gov/ogcapi/v0/collections/latest-continuous/items?monitoring_location_id=USGS-08114000&parameter_code=00065&f=json");

@@ -1,9 +1,11 @@
 "use strict";
 import { decide, shouldNotify } from "./alert.js";
 import { facts, latest } from "./ai.js";
+import { report } from "./report.js";
+import { floodLayer } from "./floodlayer.js";
 const $ = id => document.getElementById(id), LO = 5, HI = 58, NONE = 255;
-const RGB = { likely: [10, 90, 148, 205], possible: [116, 181, 216, 175], levee: [138, 122, 92, 110], street: [122, 63, 152, 215] };
-let meta, areas, fc, official = [], flood, pond, W, H, map, src, ctx, img, popup;
+const RGB = { likely: [7, 82, 143, 215], possible: [92, 168, 212, 170], levee: [120, 100, 70, 120], street: [122, 63, 152, 215], out: [234, 241, 244, 150] };
+let meta, areas, fc, sat = null, official = [], flood, pond, depth, W, H, map, water, pin, spot = null;
 const S = { level: LO, rain: 0, sort: "people", area: null, now: null, touched: false };
 const ft = v => `${(+v).toFixed(1).replace(/\.0$/, "")} ft`;
 const el = (t, txt, cls) => { const e = document.createElement(t); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
@@ -18,35 +20,19 @@ async function pixels(url) {
 }
 const category = s => { const c = meta.categories; return s >= c.major ? "major flooding" : s >= c.moderate ? "moderate flooding" : s >= c.minor ? "minor flooding" : "below flood level"; };
 /* ---------- map picture ---------- */
-function paint() {
-  if (!ctx) return;
-  const d = img.data, q = S.level * meta.q, rain = S.rain * 10;
-  for (let p = 0, y = 0; y < H; y++) for (let x = 0; x < W; x++, p += 4) {
-    const L = flood[p], P = flood[p + 1], F = flood[p + 2]; let c = null;
-    const likely = L !== NONE && L <= q, poss = P !== NONE && P <= q;
-    if (F & 1) c = (x + y) % 6 < 2 ? RGB.levee : null;
-    else if (F & 2) c = likely ? RGB.likely : poss ? RGB.possible : null;
-    if (rain && pond[p] <= rain && !likely && !poss) c = RGB.street;
-    if (c) { d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2]; d[p + 3] = c[3]; } else d[p + 3] = 0;
-  }
-  ctx.putImageData(img, 0, 0);
-  if (src) { src.play(); map.once("render", () => src.pause()); map.triggerRepaint(); }
-}
+function paint() { water?.set(S.level * meta.q, S.rain * 10, LAY.on === "color"); }
 
 /* ---------- river gauge staff: the main control ---------- */
 function staff() {
-  const box = $("staff"), h = box.clientHeight, w = box.clientWidth, X = 46, PW = 40, top = 12, bot = h - 12;
-  const Y = v => bot - (v - LO) / (HI - LO) * (bot - top), lvl = S.level, y = Y(lvl);
-  let s = `<svg width="${w}" height="${h}" aria-hidden="true"><rect x="${X}" y="${top - 6}" width="${PW}" height="${bot - top + 12}" rx="3" fill="#fff" stroke="#16303c" stroke-width="1.5"/>`;
-  for (let v = LO; v < HI; v++) s += `<rect x="${X + PW - (v % 5 ? 11 : 17)}" y="${Y(v + .5)}" width="${v % 5 ? 11 : 17}" height="${Y(v) - Y(v + .5)}" fill="#16303c"/>`;
-  for (let v = 10; v < HI; v += 5) s += `<text x="${X + 4}" y="${Y(v) + 5}" font-size="17" fill="#16303c">${v}</text>`;
-  s += `<rect x="${X - 6}" y="${y}" width="${PW + 12}" height="${bot + 6 - y}" fill="#0a5a94" opacity=".45"/>`;
-  const mark = (v, t, c, dy = 0) => `<path d="M${X - 5} ${Y(v)}h5" stroke="${c}" stroke-width="3"/><text x="${X - 8}" y="${Y(v) + 4 + dy}" font-size="13" text-anchor="end" fill="#fff">${t}</text>`;
-  s += mark(meta.categories.minor, "Minor", "#ffc72c", 5) + mark(meta.categories.major, "Major", "#ff7a6b", 3) + mark(55.19, "Harvey", "#cda5e2", -2);
-  if (S.now != null) s += mark(S.now, "Now", "#74b5d8");
-  s += `<path d="M${X - 6} ${y}H${X + PW + 6}" stroke="#fff" stroke-width="3"/><path d="M${X + PW + 3} ${y}l7 -11h22v22h-22z" fill="#fff"/><text x="${X + PW + 11}" y="${y + 5}" font-size="15" fill="#12303f">${lvl.toFixed(lvl % 1 ? 1 : 0)}</text></svg>`;
-  box.innerHTML = s;
-  box.setAttribute("aria-valuenow", lvl); box.setAttribute("aria-valuetext", `${ft(lvl)}, ${category(lvl)}`);
+  const box = $("staff"), h = box.clientHeight, w = box.clientWidth, X = 44, PW = w - X - 8, top = 14, bot = h - 8; if (h < 60) return;
+  const Y = v => bot - (v - LO) / (HI - LO) * (bot - top), lvl = S.level, y = Y(lvl), ink = "#0e2230";
+  let s = `<svg width="${w}" height="${h}" aria-hidden="true"><rect x="${X}" y="${top}" width="${PW}" height="${bot - top}" fill="#eaf1f4"/><rect x="${X}" y="${y}" width="${PW}" height="${bot - y}" fill="#1b78bd"/>`;
+  for (let v = LO; v < HI; v++) { const k = v % 5 ? 9 : 16; s += `<rect x="${X - k - 2}" y="${Y(v + .5)}" width="${k}" height="${Y(v) - Y(v + .5)}" fill="${ink}"/>`; }
+  for (let v = 10; v < HI; v += 10) s += `<text x="${X - 21}" y="${Y(v) + 5}" font-size="15" text-anchor="end" fill="${ink}">${v}</text>`;
+  const tick = (v, c) => `<path d="M${X} ${Y(v)}H${X + PW}" stroke="${c}" stroke-width="2.5" stroke-dasharray="4 3"/>`; s += tick(meta.categories.minor, "#b3261e");
+  if (S.now != null) s += tick(S.now, ink);
+  s += `<rect x="${X - 20}" y="${y - 6}" width="${PW + 25}" height="12" rx="2" fill="#ffd23f" stroke="${ink}" stroke-width="2"/></svg>`;
+  box.innerHTML = s; box.setAttribute("aria-valuenow", lvl); box.setAttribute("aria-valuetext", `${ft(lvl)}, ${category(lvl)}`);
 }
 function setLevel(v) { S.touched = true; S.level = Math.min(HI, Math.max(LO, Math.round(v * 2) / 2)); draw(); }
 function wireStaff() {
@@ -69,13 +55,13 @@ function freshness() {
   $("fresh").textContent = `Forecast updated ${t}${m > 720 ? ". It is out of date." : ""}`;
 }
 function outlook() {
-  const f = fc, box = $("peaks"); freshness(); box.replaceChildren();
-  if (!f) { $("verdict").textContent = "Our forecast isn't available right now"; $("live").textContent = "You can still drag the river to explore. Check water.noaa.gov for the official forecast."; return; }
+  const f = fc; freshness();
+  if (!f) { $("verdict").textContent = "Our forecast isn't available right now"; $("live").textContent = "You can still try river levels on the map. Check water.noaa.gov for the official forecast."; return; }
   const p = top(f.days, "level"), r = top(f.rain, "inches"), minor = meta.categories.minor, o = official.length ? top(official, "level") : null, hi = Math.max(p.level, o?.level ?? 0), hrs = (Date.now() - new Date(f.made)) / 36e5;
   $("verdict").textContent = S.now >= minor ? "The Brazos is flooding now" : hi >= minor ? `River flooding possible by ${weekday(p.level >= minor ? f.days.find(d => d.level >= minor).day : official.find(x => x.level >= minor).time)}` : p.high >= minor ? "River flooding can't be ruled out this week" : r.inches >= 3 ? `Street flooding possible ${weekday(r.day)}` : o ? `No river flooding expected through ${short(f.days.at(-1).day)}` : `Our AI expects no river flooding through ${short(f.days.at(-1).day)}`;
   $("live").textContent = `${hrs > 12 ? `This forecast is ${Math.round(hrs)} hours old. ` : ""}The Brazos at Richmond is at ${ft(S.now ?? f.river.level)}. It floods at ${ft(minor)}. ${o ? "" : "The official forecast isn't loading, so check water.noaa.gov. "}${r.inches < .05 ? "No real rain is forecast here." : `The most rain in one day is ${inch(r.inches)}, on ${weekday(r.day)}.`}`;
-  const item = (v, t, ai) => { const d = el("div"), a = el("dt", t), b = el("dd"); if (ai) a.prepend(el("b", "AI", "ai")); b.textContent = v; d.append(a, b); return d; };
-  box.append(item(ft(Math.max(p.level, S.now ?? 0)), "highest this week", true), item(o ? ft(o.level) : "No data", "Weather Service forecast"));
+  const pc = f.chance?.find(c => c[0] === minor)?.[1], hedge = pc == null ? "" : pc < .01 ? "under 1%" : pc > .99 ? "over 99%" : `${Math.round(pc * 100)}%`;
+  if (hedge) $("live").textContent += ` Our AI puts the chance of river flooding this week at ${hedge}.`;
 }
 function follow() { const f = fc; if (!f) return; const o = official.length ? top(official, "level").level : 0, v = Math.max(top(f.days, "level").level, f.river.level, S.now ?? 0, o); S.touched = false; S.level = Math.min(HI, Math.max(LO, Math.round(v * 2) / 2)); S.rain = Math.min(20, Math.round(top(f.rain, "inches").inches)); }
 
@@ -114,7 +100,7 @@ function detail() {
   const u = el("ul"); u.append(...L.map(t => el("li", t))); const b = el("button", "Close"); b.onclick = () => { S.area = null; ranking(); detail(); };
   d.replaceChildren(el("h3", a.name), u, b);
 }
-function pick(i, fly) { S.area = i; ranking(); detail(); const a = areas.rows[i]; if (fly) { popup?.remove(); map.flyTo({ center: [a.lon, a.lat], zoom: 12.6 }); if (innerWidth <= 820) scrollTo({ top: 0 }); } }
+function pick(i, fly) { S.area = i; ranking(); detail(); const a = areas.rows[i]; if (fly) { map.flyTo({ center: [a.lon, a.lat], zoom: 12.6 }); if (innerWidth <= 760) $("map-view").scrollIntoView(); } }
 
 /* ---------- side panel ---------- */
 function row(name, item) {
@@ -125,26 +111,40 @@ function row(name, item) {
 }
 function panel() {
   const lvl = S.level, q = lvl * meta.q, hit = r => Math.min(r.likely, r.possible) <= q;
-  $("level").textContent = `At ${ft(lvl)}: ${category(lvl)}`; $("rain").value = S.rain; $("rainout").textContent = S.rain ? `${S.rain} in` : "None";
-  const imp = meta.impacts.filter(i => i.stage <= lvl).sort((a, b) => b.stage - a.stage)[0], p = $("impact"); p.hidden = !imp;
-  if (imp) p.textContent = `National Weather Service, at ${ft(imp.stage)}: ${imp.statement.trim()}`;
-  document.querySelectorAll("#jumps button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v ? S.touched && +b.dataset.v === lvl : !S.touched));
+  $("level").textContent = `Hardest hit with the river at ${ft(lvl)}`; $("rain").value = S.rain; $("rain").style.setProperty("--p", `${S.rain * 5}%`); $("docktitle").textContent = `River at ${ft(lvl)}: ${category(lvl)}`; $("rainout").textContent = S.rain ? `${S.rain} in` : "None";
+  const imp = meta.impacts.filter(i => i.stage <= lvl).sort((a, b) => b.stage - a.stage)[0], p = $("impact"); $("d-nws").hidden = !imp;
+  if (imp) { $("nws").textContent = `Weather Service: what floods at ${ft(imp.stage)}`; p.textContent = imp.statement.trim(); }
+  document.querySelectorAll("[data-jumps] button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v ? S.touched && +b.dataset.v === lvl : !S.touched));
   const fill = (id, items, one, many) => { $(id).replaceChildren(...items); $(`d-${id}`).querySelector("summary").textContent = items.length ? `${items.length} ${items.length > 1 ? many : one} the river could reach` : `No ${many} in the river's reach`; };
   fill("roads", meta.roads.filter(hit).map(r => row(r.name, r)), "main road", "main roads");
   fill("places", meta.places.filter(r => !r.levee && hit(r)).map(r => row(r.name, r)), "school or emergency service", "schools and emergency services");
   ranking(); detail();
 }
 function jumps() {
-  const J = [["Minor", meta.categories.minor], ["Major", meta.categories.major], ["Harvey", 55, 55.19]].map(([t, v, r]) => { const b = el("button", t); b.append(el("small", ft(r ?? v))); b.dataset.v = v; b.onclick = () => setLevel(v); return b; });
-  const f = el("button", "Now"); f.append(el("small", "this week")); f.onclick = () => { follow(); draw(); }; $("jumps").replaceChildren(f, ...J);
+  document.querySelectorAll("[data-jumps]").forEach(box => {
+    const J = [["Minor flood", meta.categories.minor], ["Major flood", meta.categories.major], ["Harvey", 55, 55.19]].map(([t, v, r]) => { const b = el("button", t); b.append(el("small", ft(r ?? v))); b.dataset.v = v; b.onclick = () => setLevel(v); return b; });
+    const f = el("button", "This week"); f.append(el("small", "forecast")); f.onclick = () => { follow(); draw(); }; box.replaceChildren(f, ...J);
+  });
 }
 function legend() {
   const c = a => `rgba(${a[0]},${a[1]},${a[2]},${a[3] / 255})`, hatch = `repeating-linear-gradient(135deg,${c(RGB.levee)} 0 3px,transparent 3px 8px)`;
-  const L = [[c(RGB.likely), "Flooding likely", true], [c(RGB.possible), "Flooding possible"], [c(RGB.street), "Rain could pool (experimental)"], [hatch, "Behind a levee, not modeled"]];
+  const L = [[c(RGB.likely), "Flooding likely", true], [c(RGB.possible), "Flooding possible"], ...(S.rain ? [[c(RGB.street), "Rain could pool (experimental)"]] : []), [hatch, "Behind a levee, no depth"], [c([200, 212, 219, 255]), "Too far away to model"]];
   $("legend").replaceChildren(...L.map(([b, t, ai]) => { const li = el("li"), i = el("i"); i.style.background = b; li.append(i, t); if (ai) li.append(el("b", "AI", "ai")); return li; }));
 }
-function draw() { staff(); panel(); paint(); }
-function refresh() { if (!S.touched) follow(); draw(); outlook(); latest({ fc, official, now: S.now, minor: meta.categories.minor }); alertPanel(); checkAlert(); }
+const LAY = { on: "map", names: { map: "Map", color: "Satellite", radar: "Radar" } };
+let ready = false; // the map and the satellite feed can arrive in either order
+function satellites() {
+  if (!sat || !ready || LAY.on === "map") return; const [a, b, c, d] = sat.box, box = [[a, d], [c, d], [c, b], [a, b]];
+  for (const [id, f] of [["color", "color.jpg"], ["radar", "radar.jpg"], ["water", "water.png"]]) if (!map.getSource(`sat-${id}`)) { map.addSource(`sat-${id}`, { type: "image", url: `${Adapters.file(f)}?t=${encodeURIComponent(sat[id === "color" ? "color" : "radar"]?.time || "")}`, coordinates: box }); map.addLayer({ id: `sat-${id}`, type: "raster", source: `sat-${id}`, layout: { visibility: "none" }, paint: { "raster-fade-duration": 0 } }, "flood"); }
+}
+function layers() {
+  $("layers").replaceChildren(...Object.entries(LAY.names).filter(([k]) => k === "map" || sat?.[k]).map(([k, t]) => { const b = el("button", t); b.setAttribute("aria-pressed", LAY.on === k); b.onclick = () => { LAY.on = k; satellites(); layers(); [...$("layers").children].find(q => q.textContent === t).focus(); }; return b; }));
+  const show = (id, v) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", v ? "visible" : "none"); show("sat-color", LAY.on === "color"); show("sat-radar", LAY.on === "radar"); show("sat-water", LAY.on === "radar"); paint(); map.triggerRepaint();
+  const p = $("shot"); p.hidden = LAY.on === "map"; $("key-box").hidden = LAY.on === "radar"; if (LAY.on === "map") return;
+  p.textContent = LAY.on === "color" ? `Photo from space taken ${day(sat.color.time)}. The blue is our forecast map, not water in the photo.` : `Radar pass on ${day(sat.radar.time)}. AI marked known water in blue and new water in red.`;
+}
+function draw() { staff(); legend(); panel(); paint(); if (spot) place(); }
+function refresh() { if (!S.touched) follow(); draw(); outlook(); latest({ fc, official, now: S.now, minor: meta.categories.minor, sat }); alertPanel(); checkAlert(); }
 
 /* ---------- look up a spot ---------- */
 function cell(lon, lat) {
@@ -152,30 +152,52 @@ function cell(lon, lat) {
   const i = Math.floor((X - w) / (e - w) * W), j = Math.floor((n - Y) / (n - s) * H);
   return i < 0 || j < 0 || i >= W || j >= H ? -1 : (j * W + i) * 4;
 }
-function verdict(lon, lat) {
-  const p = cell(lon, lat);
-  if (p < 0) return ["Outside our map", "FloodGuard covers the Brazos River around Richmond, Rosenberg and Sugar Land."];
-  const L = flood[p], P = Math.min(flood[p + 1], L), F = flood[p + 2];
-  const K = pond[p], wet = K !== NONE ? ` Rain could pool here at about ${Math.max(1, Math.round(K / 10))} in a day (experimental).` : "";
-  if (F & 1) return ["Behind a levee", "We assume the levee holds and don't model the river here. Follow your levee district and official warnings." + wet];
-  if (F & 8) return ["River or other open water", ""];
-  if (!(F & 2) || P === NONE) return ["Our map doesn't show the river reaching here", `That is for levels up to ${HI} ft. It is not a guarantee: the map misses some places that have flooded, and heavy rain can flood streets anywhere.${wet}`];
-  const a = Math.max(P / meta.q, LO), now = S.now != null ? ` The river is at ${ft(S.now)} now.` : "";
-  return [L !== NONE ? `Flooding likely from about ${ft(L / meta.q)}` : `Flooding possible from about ${ft(a)}`,
-    (L !== NONE ? (P < L ? `Possible from about ${ft(a)}.` : "") : "The AI model did not mark it as likely.") + now + (F & 4 ? "" : " Radar can't check this spot, so treat it with extra caution.") + wet];
+function cellAt(lon, lat) {
+  const p = cell(lon, lat); if (p < 0) return { status: "outside" };
+  const L = flood[p], P = Math.min(flood[p + 1], L), F = flood[p + 2], status = F & 1 ? "levee" : F & 8 ? "water" : !(F & 2) ? (F & 16 ? "dry" : "unmodeled") : P === NONE ? "dry" : "reach";
+  return { status, start: P === NONE ? null : P / meta.q, likely: L !== NONE, own: depth[p] / meta.q, rise: depth[p + 1] / 100, checked: !!(F & 4), pond: pond[p] === NONE ? null : Math.max(1, Math.round(pond[p] / 10)) };
+}
+/* water against a person and a car, to scale */
+function figure(d, lo, hi) {
+  const top = Math.max(7, Math.ceil(hi) + 1), k = 168 / top, g = 176, y = g - d * k, w = 350, r = w - 40;
+  const person = `<g transform="translate(58 ${g}) scale(${k / 26})"><circle cy="-139" r="10"/><path d="M-13 -124q13 -8 26 0l3 55h-6l-2 -31v39l1 61h-8l-1 -55l-1 55h-8l1 -61v-39l-2 31h-6z"/></g>`;
+  const car = `<g transform="translate(${k > 18 ? 120 : 100} ${g}) scale(${k / 26})"><path d="M4 -14v-36q2 -10 24 -13l26 -32q5 -6 16 -6h44q14 0 21 8l20 31q26 3 27 17v31z"/><g fill="#0e2230" stroke="#fff" stroke-width="3"><circle cx="42" cy="-16" r="16"/><circle cx="142" cy="-16" r="16"/></g></g>`;
+  let t = ""; for (let v = 0, st = top > 14 ? 5 : top > 8 ? 2 : 1; v <= top; v += st) t += `<path d="M${r} ${g - v * k}h10" stroke="#0e2230" stroke-width="2"/><text x="${r + 15}" y="${g - v * k + 4}">${v}</text>`;
+  const f = el("figure"); f.innerHTML = `<svg viewBox="0 0 ${w} 184" role="img" aria-label="${d == null ? "" : `Water about ${Math.round(d)} feet deep next to a person and a car`}"><g fill="#0e2230">${person}${car}</g><rect x="0" y="${g - hi * k}" width="${r}" height="${(hi - d) * k}" fill="#74b5d8" opacity=".3"/><rect x="0" y="${y}" width="${r}" height="${d * k}" fill="#1b78bd" opacity=".6"/><path d="M0 ${y}H${r}" stroke="#07528f" stroke-width="3"/><path d="M0 ${g}H${r + 10}" stroke="#0e2230" stroke-width="2.5"/>${t}</svg>`; return f;
+}
+const pct = p => p < .01 ? "under 1%" : p > .99 ? "over 99%" : `about ${Math.round(p * 100)}%`;
+function place() {
+  const c = cellAt(spot.lon, spot.lat), wk = fc && Date.now() - new Date(fc.made) < 48 * 36e5 ? Math.max(top(fc.days, "level").level, S.now ?? 0, official.length ? top(official, "level").level : 0) : official.length ? top(official, "level").level : null;
+  const r = report({ cell: c, level: S.level, week: wk, minor: meta.categories.minor, range: meta.depth_range, chance: fc?.chance }), box = $("place"), N = [];
+  const x = el("button", "Back to the forecast", "back"); x.onclick = () => { spot = null; pin?.remove(); pin = null; box.hidden = true; $("home").hidden = false; };
+  N.push(x, el("p", spot.name || "The spot you picked", "where"), el("h2", r.title)); if (r.urgent) N.push(el("p", "This week's forecast is high enough to reach this spot.", "urgent"));
+  if (c.status === "reach") {
+    N.push(el("p", `With the river at ${ft(S.level)}${S.touched ? "" : ", this week's highest level"}.`, "small"));
+    const show = r.wet ? r : null; if (show) N.push(figure(show.depth, show.low, show.high), el("p", "Paler water shows how much deeper it could be.", "small"));
+  }
+  N.push(el("p", r.text)); if (r.chance != null) { const p = el("p", ` There is ${/^(under|over)/.test(pct(r.chance)) ? "an" : "a"} ${pct(r.chance)} chance of the river getting that high in the next seven days.`.replace("an under", "an under")); p.prepend(el("b", "AI", "ai")); p.lastChild.textContent = `Chance of the river getting that high in the next seven days: ${pct(r.chance)}.`; N.push(p); }
+  if (r.levels.length) {
+    const t = el("table", null, "levels"), b = el("tbody"); r.levels.forEach(l => { const q = el("tr"), th = el("th", `${l.label}, ${ft(l.level)}`), v = l.depth == null ? "Dry" : `${Math.floor(l.low)} to ${Math.ceil(l.high)} ft`; th.scope = "row"; q.append(th, el("td", v)); b.append(q); }); t.append(b); N.push(el("h3", "How deep it could get here"), t);
+  }
+  if (c.pond) N.push(el("p", `Rain could also pool here, from about ${c.pond} in. in a day (experimental).`, "small"));
+  if (c.status === "reach" && !c.checked) N.push(el("p", "Buildings or trees hide this spot from radar, so we couldn't check our map here.", "small"));
+  const ol = el("ol", null, "steps"); r.steps.forEach(s => { const li = el("li"), d = el("div"); d.append(el("strong", s.title), s.text); li.append(d); ol.append(li); });
+  N.push(el("h3", r.urgent ? "What to do now" : r.wet ? "What to do if this is forecast" : "What to do next"), ol);
+  const off = el("p", null, "small"), a = el("a", "National Weather Service"), f2 = el("a", "Fort Bend County"); a.href = "https://water.noaa.gov/gauges/rmot2"; f2.href = "https://www.fbcoem.org/"; off.append("Student prototype, not an official warning. Always check the ", a, " and ", f2, "."); N.push(off);
+  box.replaceChildren(...N); box.hidden = false; $("home").hidden = true; return r;
 }
 function inspect(lon, lat, name) {
-  if (innerWidth <= 820 && scrollY > 40) scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  const [a, b] = verdict(lon, lat), d = el("div"); if (name) d.append(el("span", name)); d.append(el("strong", a), el("span", b));
-  popup?.remove(); popup = new maplibregl.Popup({ maxWidth: `${Math.min(270, $("map").clientWidth - 40)}px`, anchor: innerWidth <= 820 ? "bottom" : undefined }).setLngLat([lon, lat]).setDOMContent(d).addTo(map); return a;
+  spot = { lon, lat, name }; const r = place(); $("sheet").scrollTop = 0;
+  if (!pin) { const e = el("div", null, "pin"); e.innerHTML = `<svg viewBox="0 0 40 52" aria-hidden="true"><path d="M20 50C6 32 3 26 3 19a17 17 0 0 1 34 0c0 7-3 13-17 31z" fill="#ffd23f" stroke="#0e2230" stroke-width="3"/><circle cx="20" cy="19" r="6" fill="#0e2230"/></svg>`; pin = new maplibregl.Marker({ element: e, anchor: "bottom" }); pin.setLngLat([lon, lat]).addTo(map); } else pin.setLngLat([lon, lat]);
+  candidate = !["outside", "water", "unmodeled"].includes(cellAt(lon, lat).status) ? { name: name || "the spot you picked", lon, lat } : null; if (!home) alertPanel(); return r;
 }
 $("find").onsubmit = async e => {
   e.preventDefault(); const q = $("q").value.trim(), out = $("found"); if (!q) return; out.textContent = "Searching…"; candidate = null;
   try {
     const r = await Adapters.place(q, meta.bounds);
     if (!r) { out.textContent = "No match in this area. Try a street and city, or click the map."; return; }
-    map.flyTo({ center: [r.lon, r.lat], zoom: 14 }); out.textContent = `${r.name}: ${inspect(r.lon, r.lat)}.`;
-    candidate = spotAt(r.lon, r.lat) ? { name: r.name.split(",").slice(0, 2).join("").replace(/^(\d+),?\s+/, "$1 ").trim(), lon: r.lon, lat: r.lat } : null; if (!home) alertPanel();
+    const nm = r.name.split(",").slice(0, 2).join("").replace(/^(\d+),?\s+/, "$1 ").trim(), q0 = inspect(r.lon, r.lat, nm);
+    map.jumpTo({ center: [r.lon, r.lat], zoom: 14 }); out.textContent = ""; (innerWidth <= 760 ? $("place") : $("map-view")).scrollIntoView();
   } catch { out.textContent = "Address search isn't responding. Click the spot on the map instead."; }
 };
 /* ---------- address alert: only while the app is open ---------- */
@@ -217,7 +239,7 @@ function alertPanel() {
     box.replaceChildren(el("h3", `Watching ${home.name}`), el("p", say), el("p", `Works only while FloodGuard is open in this browser. ${seen === "granted" ? "Your browser will notify you." : "Browser notifications are off, so alerts show on this page only."}${spot.levee || spot.level == null ? " River water isn't mapped at this address, so we alert at flood level." : ""}`, "small"),
       btn("Send a test alert", () => { const t = "Test alert", b = `This is how an alert for ${home.name} would look. No flooding is forecast by this message.`; notify(t, b); showAlert(t, b, "Test only"); }), btn("Stop watching", () => { home = last = null; store.set("fg-home", null); store.set("fg-last", null); $("alarm").hidden = true; alertPanel(); }, "plain"));
   } else if (candidate) {
-    box.replaceChildren(el("p", "Get an alert here if the forecast reaches a level that could flood this address. It works only while FloodGuard is open, and the address stays in this browser.", "small"), btn("Alert me for this address", async () => {
+    box.replaceChildren(el("p", "Get an alert here if the forecast reaches a level that could flood this address. It works only while FloodGuard is open, and the address stays in this browser.", "small"), btn("Alert me for this spot", async () => {
       home = candidate; last = null; checkAlert.shown = false; const saved = store.set("fg-home", home); store.set("fg-last", null);
       if ("Notification" in window && Notification.permission === "default") try { await Notification.requestPermission(); } catch { /* page alerts still work */ }
       alertPanel(); checkAlert(); if (!saved) $("watch").append(el("p", "This browser won't save the address, so it is forgotten when you close the page.", "small"));
@@ -226,30 +248,37 @@ function alertPanel() {
 }
 
 async function live() {
-  S.checked = Date.now(); const [r, o, f] = await Promise.allSettled([Adapters.river(), Adapters.official(), Adapters.forecast()]);
+  S.checked = Date.now(); const [r, o, f, z] = await Promise.allSettled([Adapters.river(), Adapters.official(), Adapters.forecast(), Adapters.satellite()]);
+  sat = z.status === "fulfilled" ? z.value : sat;
   if (r.status === "fulfilled" && Date.now() - new Date(r.value.time) < 12 * 36e5) S.now = r.value.level;
   else S.now = null; official = o.status === "fulfilled" ? o.value : []; if (f.status === "fulfilled") fc = f.value;
 }
 async function start() {
-  const files = Promise.all([Adapters.meta(), Adapters.areas(), Adapters.software().catch(() => null), ...["flood.png", "pond.png"].map(n => pixels(Adapters.file(n)))]), lv = live();
-  let sw; [meta, areas, sw, flood, pond] = await files; await lv;
-  [W, H] = meta.size; const cv = document.createElement("canvas"); cv.width = W; cv.height = H; ctx = cv.getContext("2d"); img = ctx.createImageData(W, H);
+  const files = Promise.all([Adapters.meta(), Adapters.areas(), Adapters.software().catch(() => null), ...["flood.png", "pond.png", "depth.png"].map(n => pixels(Adapters.file(n)))]), feeds = live();
+  let sw; [meta, areas, sw, flood, pond, depth] = await files;
+  [W, H] = meta.size;
   const [w, s, e, n] = meta.bounds;
-  map = new maplibregl.Map({ container: "map", style: "https://tiles.openfreemap.org/styles/positron", bounds: [[-95.835, 29.525], [-95.645, 29.635]], maxBounds: [[w - .15, s - .12], [e + .15, n + .12]], attributionControl: { compact: true } });
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right"); map.dragRotate.disable(); map.touchZoomRotate.disableRotation();
+  map = new maplibregl.Map({ container: "map", style: "https://tiles.openfreemap.org/styles/positron", bounds: [[-95.90, 29.50], [-95.60, 29.66]], maxBounds: [[w, s], [e, n]], cooperativeGestures: innerWidth <= 760, attributionControl: { compact: true } });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right"); layers(); map.dragRotate.disable(); map.touchZoomRotate.disableRotation();
   map.on("load", () => {
     const label = map.getStyle().layers.find(l => l.type === "symbol")?.id;
-    map.addSource("flood", { type: "canvas", canvas: cv, animate: false, coordinates: [[w, n], [e, n], [e, s], [w, s]] });
-    map.addLayer({ id: "flood", type: "raster", source: "flood", paint: { "raster-fade-duration": 0, "raster-resampling": "nearest" } }, label);
+    const mix = new Uint8Array(flood.length); for (let p = 0; p < mix.length; p += 4) { mix[p] = flood[p]; mix[p + 1] = flood[p + 1]; mix[p + 2] = flood[p + 2]; mix[p + 3] = pond[p]; }
+    water = floodLayer({ data: mix, W, H, bounds: meta.bounds, rgb: RGB, hidden: () => LAY.on === "radar" }); paint(); map.addLayer(water, label);
+    ready = true; satellites(); layers();
     map.addSource("areas", { type: "geojson", data: areas.geo });
     map.addLayer({ id: "hit", type: "fill", source: "areas", paint: { "fill-opacity": 0 } }, label);
     map.addLayer({ id: "pick", type: "line", source: "areas", filter: ["==", ["get", "i"], S.area ?? -1], paint: { "line-color": "#16303c", "line-width": 3 } }, label);
-    src = map.getSource("flood"); paint();
   });
   map.on("click", ev => { inspect(ev.lngLat.lng, ev.lngLat.lat); const f = map.getLayer("hit") && map.queryRenderedFeatures(ev.point, { layers: ["hit"] })[0]; if (f) pick(f.properties.i); });
   $("sort").onchange = e => { S.sort = e.target.value; ranking(); };
   $("rain").oninput = e => { S.touched = true; S.rain = +e.target.value; draw(); };
-  wireStaff(); new ResizeObserver(staff).observe($("staff")); jumps(); legend(); refresh(); facts({ meta, sw, flood, W, H }); setInterval(freshness, 6e4);
+  $("open3d").onclick = async e => { // second monitor, when there is one and the browser allows it
+    if (!window.getScreenDetails || !screen.isExtended) return; e.preventDefault();
+    let at = ""; try { const d = await getScreenDetails(), o = d.screens.find(q => q !== d.currentScreen); if (o) at = `popup,left=${o.availLeft},top=${o.availTop},width=${o.availWidth},height=${o.availHeight}`; } catch { /* not allowed: a normal tab */ }
+    if (!window.open("valley.html", "fg3d", at)) location.href = "valley.html";
+  };
+  if (innerWidth <= 760) $("key-box").open = false;
+  wireStaff(); new ResizeObserver(staff).observe($("staff")); jumps(); draw(); facts({ meta, sw, flood, W, H }); await feeds; layers(); refresh(); setInterval(freshness, 6e4);
   setInterval(async () => { await live(); refresh(); }, 9e5);
   document.addEventListener("visibilitychange", async () => { if (!document.hidden && Date.now() - S.checked > 9e5) { await live(); refresh(); } });
 }

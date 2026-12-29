@@ -31,7 +31,7 @@ def burn(geoms, touched=True):
     return rasterize([(g, 1) for g in geoms if not g.is_empty], (H, W), transform=TRANSFORM, all_touched=touched, dtype="u1").astype(bool)
 
 def river_line():
-    m = linemerge([LineString([T(*p) for p in w]) for w in json.loads((RAW / "river.json").read_text())])
+    f = RAW / "river.json"; m = linemerge([LineString([T(*p) for p in w]) for w in json.loads(f.read_text())])
     return max(m.geoms, key=lambda g: g.length) if m.geom_type == "MultiLineString" else m
 
 def main():
@@ -50,11 +50,11 @@ def main():
     print(f"river {len(s)*50/1000:.1f} km, low water {prof[0]:.1f} -> {prof[-1]:.1f} ft; at gauge {prof[i]:.1f} ft = stage {prof[i]-GAUGE_ZERO_FT:.1f} ft")
     # stage at which the *local* low-water surface sits: offset converts height-above-river to gauge stage
     stage0 = prof[i] - GAUGE_ZERO_FT
-    yy, xx = np.mgrid[0:H, 0:W]
-    P = np.c_[X0 + (xx.ravel() + .5) * RES, Y1 - (yy.ravel() + .5) * RES]
+    yy, xx = np.mgrid[0:H // AGG, 0:W // AGG]  # smooth fields, so work at 30 m and stretch to 10 m
+    P = np.c_[X0 + (xx.ravel() + .5) * RES * AGG, Y1 - (yy.ravel() + .5) * RES * AGG]
     d, j = cKDTree(xy).query(P, k=8, workers=-1)
-    wt = 1 / (d + 100) ** 2
-    ref = ((prof[j] * wt).sum(1) / wt.sum(1)).reshape(H, W); dist = d[:, 0].reshape(H, W)
+    wt = 1 / (d + 100) ** 2; big = lambda a: np.kron(a.reshape(yy.shape).astype("f4"), np.ones((AGG, AGG), "f4"))
+    ref = big((prof[j] * wt).sum(1) / wt.sum(1)); dist = big(d[:, 0])
     # A flood surface is steeper than the low-water surface, so the river does not rise equally everywhere.
     # FEMA's 1% flood elevations give the high-water shape; stages in between are interpolated.
     pts, el = [], []
@@ -67,10 +67,10 @@ def main():
     st = 6; cy, cx = np.mgrid[0:H + st, 0:W + st][:, ::st, ::st]
     Q = np.c_[X0 + cx.ravel() * RES, Y1 - cy.ravel() * RES]
     hi = LinearNDInterpolator(pts, el)(Q); bad = np.isnan(hi); hi[bad] = NearestNDInterpolator(pts, el)(Q[bad])
-    hi = nd.zoom(nd.gaussian_filter(hi.reshape(cy.shape), 5), st, order=1)[:H, :W]
+    hi = nd.zoom(nd.gaussian_filter(hi.reshape(cy.shape), 5).astype("f4"), st, order=1)[:H, :W]
     hg = hi[r[i], c[i]]; stage1 = hg - GAUGE_ZERO_FT
     print(f"FEMA 1% flood at gauge {hg:.1f} ft = stage {stage1:.1f}; rise above low water upstream {hi[r[0],c[0]]-prof[0]:.1f}, gauge {hg-prof[i]:.1f}, downstream {hi[r[-1],c[-1]]-prof[-1]:.1f} ft")
-    own = stage0 + (z - ref) / np.maximum(hi - ref, 5) * (stage1 - stage0)  # gauge stage that reaches the cell's own ground
+    own = (stage0 + (z - ref) / np.maximum(hi - ref, 5) * (stage1 - stage0)).astype("f4")  # gauge stage that reaches the cell's own ground
 
     L = json.loads((RAW / "levees.json").read_text())
     G = lambda n: [_shp(shape(f["geometry"]), T, interleaved=False) for f in L[n]["features"] if f.get("geometry")]
