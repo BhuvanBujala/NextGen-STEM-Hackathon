@@ -1,0 +1,14 @@
+import test from "node:test"; import assert from "node:assert/strict"; import { decide, shouldNotify } from "../web/alert.js";
+const ai = (...l) => l.map((level, i) => ({ day: `2026-05-0${i + 2}`, level })), off = (...l) => l.map((level, i) => ({ time: `2026-05-0${i + 2}T06:00:00Z`, level }));
+const go = o => decide({ spot: { level: 48, levee: false }, now: 30, ai: ai(35, 40, 44), aiAgeHours: 1, official: off(34, 39, 43), minor: 45, ...o });
+test("calm forecast is clear", () => assert.equal(go({}).state, "clear"));
+test("either forecast alone triggers", () => { assert.equal(go({ ai: ai(35, 49, 50) }).by, "ai"); assert.equal(go({ official: off(35, 49, 50) }).by, "official"); });
+test("both forecasts: earliest day, highest peak", () => { const r = go({ ai: ai(35, 40, 50), official: off(35, 49, 52) }); assert.equal(r.by, "both"); assert.ok(r.when.startsWith("2026-05-03")); assert.equal(r.peak, 52); });
+test("exact level triggers", () => assert.equal(go({ ai: ai(48) }).state, "alert"));
+test("river already there", () => assert.equal(go({ now: 48.2 }).by, "now"));
+test("no data is never clear", () => assert.equal(go({ ai: null, official: [] }).state, "unknown"));
+test("stale AI alone is unknown", () => assert.equal(go({ aiAgeHours: 13, official: [] }).state, "unknown"));
+test("stale AI is ignored when official works", () => { const r = go({ aiAgeHours: 13, ai: ai(60) }); assert.equal(r.state, "clear"); assert.ok(r.partial); });
+test("levee or unreached address warns at flood level", () => { const r = go({ spot: { level: null, levee: true }, ai: ai(46) }); assert.equal(r.state, "alert"); assert.ok(r.nearby && r.levee); });
+test("riverbank address doesn't alert at normal levels", () => assert.equal(go({ spot: { level: 0 }, now: 8.5, ai: ai(8.4), official: off(8.6) }).state, "clear"));
+test("notify rules", () => { const r = { state: "alert", peak: 50 }; assert.ok(shouldNotify(r, null, 0)); assert.ok(!shouldNotify(r, { peak: 50, at: 0 }, 1e6)); assert.ok(shouldNotify(r, { peak: 49, at: 0 }, 1e6)); assert.ok(shouldNotify(r, { peak: 50, at: 0 }, 24 * 36e5)); assert.ok(!shouldNotify({ state: "clear", peak: 9 }, null)); });

@@ -1,0 +1,182 @@
+{
+ "made": "2026-12-29T12:23-06:00",
+ "river": {
+  "level": 8.54,
+  "time": "2026-12-29T10:15:00.000-06:00"
+ },
+ "days": [
+  {
+   "day": "2026-12-30",
+   "level": 8.5,
+   "low": 8.1,
+   "high": 8.8,
+   "start": 0.04,
+   "why": {
+    "Richmond's level now and lately": 0.74,
+    "River flow upstream": -0.71,
+    "Rain that already fell": -0.08,
+    "Rain in the forecast": -0.03
+   }
+  },
+  {
+   "day": "2026-12-31",
+   "level": 8.4,
+   "low": 7.8,
+   "high": 8.9,
+   "start": 0.16,
+   "why": {
+    "Richmond's level now and lately": 1.69,
+    "River flow upstream": -1.57,
+    "Rain that already fell": -0.26,
+    "Rain in the forecast": -0.14
+   }
+  },
+  {
+   "day": "2027-01-01",
+   "level": 8.3,
+   "low": 7.2,
+   "high": 9.0,
+   "start": 0.3,
+   "why": {
+    "Richmond's level now and lately": 2.34,
+    "River flow upstream": -2.08,
+    "Rain that already fell": -0.43,
+    "Rain in the forecast": -0.39
+   }
+  },
+  {
+   "day": "2027-01-02",
+   "level": 8.1,
+   "low": 6.9,
+   "high": 9.0,
+   "start": 0.43,
+   "why": {
+    "Richmond's level now and lately": 2.8,
+    "River flow upstream": -2.36,
+    "Rain that already fell": -0.58,
+    "Rain in the forecast": -0.74
+   }
+  },
+  {
+   "day": "2027-01-03",
+   "level": 7.9,
+   "low": 6.2,
+   "high": 9.0,
+   "start": 0.56,
+   "why": {
+    "Richmond's level now and lately": 2.99,
+    "River flow upstream": -2.4,
+    "Rain that already fell": -0.62,
+    "Rain in the forecast": -1.16
+   }
+  },
+  {
+   "day": "2027-01-04",
+   "level": 8.0,
+   "low": 6.2,
+   "high": 9.1,
+   "start": 0.65,
+   "why": {
+    "Richmond's level now and lately": 3.0,
+    "River flow upstream": -2.29,
+    "Rain that already fell": -0.54,
+    "Rain in the forecast": -1.41
+   }
+  },
+  {
+   "day": "2027-01-05",
+   "level": 7.7,
+   "low": 6.0,
+   "high": 9.3,
+   "start": 0.73,
+   "why": {
+    "Richmond's level now and lately": 3.02,
+    "River flow upstream": -2.27,
+    "Rain that already fell": -0.3,
+    "Rain in the forecast": -1.98
+   }
+  }
+ ],
+ "rain": [
+  {
+   "day": "2026-12-29",
+   "inches": 0,
+   "chance": 0
+  },
+  {
+   "day": "2026-12-30",
+   "inches": 0,
+   "chance": 1
+  },
+  {
+   "day": "2026-12-31",
+   "inches": 0,
+   "chance": 1
+  },
+  {
+   "day": "2027-01-01",
+   "inches": 0.05,
+   "chance": 1
+  },
+  {
+   "day": "2027-01-02",
+   "inches": 0.06,
+   "chance": 8
+  },
+  {
+   "day": "2027-01-03",
+   "inches": 0.24,
+   "chance": 70
+  },
+  {
+   "day": "2027-01-04",
+   "inches": 0.29,
+   "chance": 19
+  },
+  {
+   "day": "2027-01-05",
+   "inches": 0.07,
+   "chance": 14
+  }
+ ],
+ "upstream_rain": 0.37,
+ "read": {
+  "rain": {
+   "richmond": 0.55,
+   "hempstead": 0.43,
+   "bryan": 0.25,
+   "little": 0.43,
+   "waco": 0.37
+  },
+  "flow": {
+   "richmond": [
+    632,
+    695
+   ],
+   "hempstead": [
+    569,
+    580
+   ],
+   "bryan": [
+    405,
+    417
+   ],
+   "cameron": [
+    218,
+    219
+   ],
+   "highbank": [
+    155,
+    131
+   ],
+   "navasota": [
+    26,
+    32
+   ],
+   "yegua": [
+    0,
+    0
+   ]
+  }
+ }
+}

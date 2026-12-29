@@ -1,0 +1,143 @@
+{
+ "river": {
+  "rows": 6527,
+  "features": 58,
+  "drivers": [
+   [
+    "River flow upstream",
+    0.416
+   ],
+   [
+    "Richmond's level now and lately",
+    0.331
+   ],
+   [
+    "Rain that already fell",
+    0.171
+   ],
+   [
+    "Rain in the forecast",
+    0.082
+   ]
+  ]
+ },
+ "map": {
+  "rows": 836148,
+  "images": 9,
+  "features": 11,
+  "trees": 200,
+  "threshold": 0.4000000000000001,
+  "drivers": [
+   [
+    "River level minus the level that reaches this spot",
+    0.415
+   ],
+   [
+    "Position along the river",
+    0.156
+   ],
+   [
+    "River level minus ground height",
+    0.138
+   ],
+   [
+    "Distance to the river",
+    0.137
+   ],
+   [
+    "Slope",
+    0.06
+   ],
+   [
+    "Higher or lower than its surroundings",
+    0.039
+   ]
+  ]
+ },
+ "passes": [
+  {
+   "day": "20150531",
+   "event": "2015",
+   "stage": 49.51,
+   "base": 0.265,
+   "ai": 0.54
+  },
+  {
+   "day": "20160419",
+   "event": "2016",
+   "stage": 42.79,
+   "base": 0.234,
+   "ai": 0.298
+  },
+  {
+   "day": "20160606",
+   "event": "2016",
+   "stage": 50.66,
+   "base": 0.189,
+   "ai": 0.318
+  },
+  {
+   "day": "20170829",
+   "event": "2017",
+   "stage": 49.72,
+   "base": 0.094,
+   "ai": 0.149
+  },
+  {
+   "day": "20170830",
+   "event": "2017",
+   "stage": 53.35,
+   "base": 0.282,
+   "ai": 0.372
+  },
+  {
+   "day": "20170905",
+   "event": "2017",
+   "stage": 42.82,
+   "base": 0.382,
+   "ai": 0.485
+  },
+  {
+   "day": "20190510",
+   "event": "2019",
+   "stage": 47.99,
+   "base": 0.23,
+   "ai": 0.381
+  },
+  {
+   "day": "20190515",
+   "event": "2019",
+   "stage": 43.51,
+   "base": 0.358,
+   "ai": 0.471
+  },
+  {
+   "day": "20240507",
+   "event": "2024",
+   "stage": 41.31,
+   "base": 0.333,
+   "ai": 0.48
+  },
+  {
+   "day": "20240512",
+   "event": "2024",
+   "stage": 45.9,
+   "base": 0.321,
+   "ai": 0.4
+  },
+  {
+   "day": "20240519",
+   "event": "2024",
+   "stage": 43.74,
+   "base": 0.334,
+   "ai": 0.468
+  },
+  {
+   "day": "20240524",
+   "event": "2024",
+   "stage": 44.13,
+   "base": 0.338,
+   "ai": 0.406
+  }
+ ]
+}
