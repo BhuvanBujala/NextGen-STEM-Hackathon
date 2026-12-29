@@ -92,7 +92,8 @@ function ranking(all) {
 function detail() {
   const d = $("detail"), a = areas.rows[S.area]; d.hidden = !a; if (map?.getLayer("pick")) map.setFilter("pick", ["==", ["get", "i"], S.area ?? -1]); if (!a) return;
   const h = hits(a), pc = v => `${Math.round(v * 100)}%`, L = [];
-  L.push(h.br ? `River: about ${h.br.toLocaleString()} of ${a.bld.toLocaleString()} buildings in reach, typically ${ft(h.depth)} deep` : "River: no buildings in reach at this level");
+  L.push(h.br ? `River: about ${h.br.toLocaleString()} of ${a.bld.toLocaleString()} buildings in reach, typically ${h.depth < .5 ? "under 1 ft" : ft(h.depth)} deep` : "River: no buildings in reach at this level");
+  const ck = a.bcreek[idx(areas.river, S.level)] || 0; if (ck) L.push(`Less certain: about ${ck.toLocaleString()} more buildings that water could reach only along a creek`);
   L.push(S.rain ? `Street water (experimental): about ${h.bs.toLocaleString()} buildings near low spots` : "Street water: no rain set");
   if (a.levee > .05) L.push(`${pc(a.levee)} of buildings are behind a levee, which we assume holds`);
   L.push(`${pc(a.old)} are 65 or older, ${pc(a.dis)} have a disability, ${pc(a.nocar)} of homes have no car`);
@@ -155,7 +156,7 @@ function cell(lon, lat) {
 function cellAt(lon, lat) {
   const p = cell(lon, lat); if (p < 0) return { status: "outside" };
   const L = flood[p], P = Math.min(flood[p + 1], L), F = flood[p + 2], status = F & 1 ? "levee" : F & 8 ? "water" : !(F & 2) ? (F & 16 ? "dry" : "unmodeled") : P === NONE ? "dry" : "reach";
-  return { status, start: P === NONE ? null : P / meta.q, likely: L !== NONE, own: depth[p] / meta.q, rise: depth[p + 1] / 100, checked: !!(F & 4), pond: pond[p] === NONE ? null : Math.max(1, Math.round(pond[p] / 10)) };
+  return { status, start: P === NONE ? null : P / meta.q, likely: L !== NONE, own: depth[p] / meta.q, rise: depth[p + 1] / 100, checked: !!(F & 4), creek: !!(F & 32), pond: pond[p] === NONE ? null : Math.max(1, Math.round(pond[p] / 10)) };
 }
 /* water against a person and a car, to scale */
 function figure(d, lo, hi) {
@@ -169,7 +170,7 @@ const pct = p => p < .01 ? "under 1%" : p > .99 ? "over 99%" : `about ${Math.rou
 function place() {
   const c = cellAt(spot.lon, spot.lat), wk = fc && Date.now() - new Date(fc.made) < 48 * 36e5 ? Math.max(top(fc.days, "level").level, S.now ?? 0, official.length ? top(official, "level").level : 0) : official.length ? top(official, "level").level : null;
   const r = report({ cell: c, level: S.level, week: wk, minor: meta.categories.minor, range: meta.depth_range, chance: fc?.chance }), box = $("place"), N = [];
-  const x = el("button", "Back to the forecast", "back"); x.onclick = () => { spot = null; pin?.remove(); pin = null; box.hidden = true; $("home").hidden = false; };
+  const x = el("button", "Back to the forecast", "back"); x.onclick = () => { spot = null; pin?.remove(); pin = null; box.hidden = true; $("home").hidden = false; candidate = null; if (!home) alertPanel(); };
   N.push(x, el("p", spot.name || "The spot you picked", "where"), el("h2", r.title)); if (r.urgent) N.push(el("p", "This week's forecast is high enough to reach this spot.", "urgent"));
   if (c.status === "reach") {
     N.push(el("p", `With the river at ${ft(S.level)}${S.touched ? "" : ", this week's highest level"}.`, "small"));

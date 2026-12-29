@@ -32,7 +32,7 @@ A scheduled job reads new weather, river and satellite data every three hours an
 Every model was tested on years, floods or land it had never seen.
 - **River.** In 2024 and 2025, when the river was at 30 feet or more, it missed by 1.2 feet on average two days ahead. Assuming no change missed by 3.2 feet.
 - **Depth.** At 26 water marks USGS surveyed after Harvey, our water level was off by 1.6 feet on average. We never trained on those marks.
-- **Area.** Where USGS mapped Harvey's flood, our map found 85% of the flooded land, and 91% of what it marked had flooded.
+- **Area.** Our map found 86% of the land USGS mapped as flooded in Harvey, and 84% of what it marked was on the USGS map. Land the river could reach only along a creek matched just 56% of the time, so the site calls it less certain and leaves it out of the ranking.
 - **Chance.** When it said about 60%, it happened 60% of the time.
 - **Map AI.** On 12 satellite passes of floods it had never seen, it matched the flooding more closely than terrain alone on 10.
 

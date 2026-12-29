@@ -1,5 +1,5 @@
 /* Turns one map square into "how deep" and "what next". No page or network access, so it can be tested alone.
-   cell: {status, start: river level that reaches it, likely, own: river level at ground height, rise: local feet per foot at the gauge} */
+   cell: {status, start: river level that reaches it, likely, own: river level at ground height, rise: local feet per foot at the gauge, creek: true when the only path is a narrow creek} */
 export const ft = v => `${(+v).toFixed(1).replace(/\.0$/, "")} ft`;
 const about = v => v < 1 ? "Under 1 ft" : `About ${Math.round(v)} ft`, S = (title, text) => ({ title, text });
 const DRIVE = S("Never drive or walk through floodwater", "One foot of moving water can sweep a car away. Six inches can knock you down."),
@@ -26,7 +26,8 @@ export function report({ cell, level, week = null, minor = 45, range = [0, 0], c
   const now = at(level), wet = now.depth != null, urgent = week != null && week >= Math.max(cell.start, 20), p = chanceOf(cell.start, chance);
   const levels = [...(week != null ? [["This week's peak", week]] : []), ["Minor flood", minor], ["Major flood", 50], ["Hurricane Harvey", 55.19]].map(([label, l]) => ({ label, level: l, ...at(l) }));
   const start = `Water could start reaching this spot when the river is near ${ft(Math.max(cell.start, 0))}.${cell.likely ? "" : " Our AI map doesn't mark it as likely, but the ground is low enough."}`;
-  const title = wet ? `${about(now.depth)} of water here` : "Dry here at this river level", text = wet ? `Expect somewhere from ${Math.floor(now.low)} to ${Math.ceil(now.high)} ft, measured from the ground. ${start}` : start;
+  const creek = cell.creek ? " This spot is less certain: water could only get here along a creek, and creeks can also flood on their own." : "";
+  const title = wet ? `${about(now.depth)} of water here` : "Dry here at this river level", text = wet ? `Expect somewhere from ${Math.floor(now.low)} to ${Math.ceil(now.high)} ft, measured from the ground. ${start}${creek}` : start + creek;
   const deep = now.depth ?? 0, act = [S(deep >= 1 || !wet ? "Leave before the water arrives" : "Move cars and valuables up now", deep >= 1 || !wet ? "Roads near the river flood first, so go early. Take medicine, papers, phones and pets." : "Shallow water still ruins cars and gets into homes. Be ready to leave if it rises."), OFFICIAL, DRIVE, HELP];
   const steps = urgent || wet ? act : [...PLAN, DRIVE];
   return { wet, ...now, title, text, urgent, steps, levels, chance: p };

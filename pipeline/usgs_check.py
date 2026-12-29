@@ -29,18 +29,9 @@ def marks():
             out.append((float(r["longitude_"]), float(r["latitude_d"]), float(r["peak_stage"]), r["waterbody"]))
     return out
 
-def mapped():
-    """The area USGS mapped (they left out what they could not survey)."""
-    from pyproj import CRS as C
-    from rasterio.features import rasterize
-    z = zipfile.ZipFile(D / "Brazos_upper.zip"); b = z.read("Brazos_upper/brazos_upper_bndy.shp"); tr = Transformer.from_crs(C.from_wkt(z.read("Brazos_upper/brazos_upper_bndy.prj").decode()), CRS, always_xy=True).transform
-    o, rings = 100, []
-    while o < len(b):
-        n = struct.unpack(">i", b[o + 4:o + 8])[0] * 2; q = b[o + 8:o + 8 + n]; np_, nv = struct.unpack("<ii", q[36:44]); parts = [*struct.unpack(f"<{np_}i", q[44:44 + 4 * np_]), nv]; pts = np.frombuffer(q, "<f8", nv * 2, 44 + 4 * np_).reshape(-1, 2)
-        rings += [np.c_[tr(*pts[i:j].T)] for i, j in zip(parts, parts[1:])]; o += 8 + n
-    a = np.zeros((H // AGG, W // AGG), bool)
-    for r in rings: a ^= rasterize([dict(type="Polygon", coordinates=[r.tolist()])], a.shape, transform=from_origin(X0, Y1, 30, 30)).astype(bool)
-    return a
+def covered():
+    """Everything down to the line where the USGS "upper" map stops, so land we flood outside the USGS outline counts against us."""
+    r, c = np.mgrid[:H // AGG, :W // AGG]; return r < 1237 - (c - 1605) * .36
 
 def main():
     t = np.load(RAW / "terrain.npz"); lo, s1 = t["lohi"]; ref, hi = t["ref"], t["hi"]; surf = ref + (PEAK - lo) / (s1 - lo) * np.maximum(hi - ref, 5); rep = {}  # our water surface at Harvey's peak, ft NAVD88
@@ -52,7 +43,7 @@ def main():
     e = np.array(e); rep["marks"] = dict(n=len(e), miss=round(float(np.abs(e).mean()), 2), bias=round(float(e.mean()), 2), worst=round(float(np.abs(e).max()), 1)); print(rep)
     u = np.stack([np.load(D / f"depth_{p}.npy") for p in ("upper",)]); u = np.where(np.isfinite(u).any(0), np.nanmax(np.where(np.isfinite(u), u, -9), 0), np.nan)
     g = np.load(RAW / "grid30.npz"); m = g["dom"] & ~g["lev"]; mine = g["reach"] <= PEAK; U = np.nan_to_num(u, nan=0) > .5
-    med = lambda a: np.median(a.reshape(H // 3, 3, W // 3, 3), axis=(1, 3)); d = (med(surf) - med(t["z"])); near = m & mapped()
+    med = lambda a: np.median(a.reshape(H // 3, 3, W // 3, 3), axis=(1, 3)); d = (med(surf) - med(t["z"])); near = m & covered()
     rows = np.flatnonzero(U.any(1)); cols = np.flatnonzero(U.any(0)); print("usgs rows/cols", rows[[0, -1]], cols[[0, -1]], U.shape)
     a, b, c = (mine & U & near).sum(), (mine & ~U & near).sum(), (~mine & U & near).sum(); rep["area"] = dict(found=round(float(a / (a + c)), 3), right=round(float(a / (a + b)), 3), match=round(float(a / (a + b + c)), 3))
     k = mine & U & near & (g["dist"] > 150); q = (d - u)[k]; rep["depth"] = dict(miss=round(float(np.abs(q).mean()), 2), bias=round(float(q.mean()), 2), low=-round(max(float(np.percentile(q, 90)), 0), 1), high=round(max(-float(np.percentile(q, 10)), 0), 1))  # true depth lies between ours+low and ours+high in 8 of 10 places; print(rep)

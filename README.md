@@ -60,7 +60,7 @@ The map also shows **possible** flooding, which doesn't use AI. It comes from gr
 
 **Flood chance.** When the model said about 60%, it happened 60% of the time. When it said about 5%, it happened 5% of the time.
 
-**Water depth.** After Harvey, USGS surveyed water marks on the ground. We never trained on them. At 26 marks along our stretch, our water level was off by 1.6 ft on average, and by 8.2 ft at worst. In the area USGS mapped, our map found 85% of the flooded land, and 91% of what it marked had flooded. Our depths tended to be too shallow, so the site shows a range that leans deeper.
+**Water depth.** After Harvey, USGS surveyed water marks on the ground. We never trained on them. At 26 marks along our stretch, our water level was off by 1.6 ft on average, and by 8.2 ft at worst. Our map found 86% of the land USGS mapped as flooded, and 84% of what it marked was on the USGS map. Land the river could reach only along a creek matched just 56% of the time, so the site calls it less certain and leaves it out of the ranking. Our depths tended to be too shallow, so the site shows a range that leans deeper.
 
 **Flood map AI.** In 10 of 12 satellite passes the model had never seen, it matched the flooding more closely than terrain alone. Pooled overlap was 37%, against 32% for terrain alone. Rain-soaked fields can look like river flooding to radar, so wet land more than 5 ft above what the river could reach is left out of training and scoring.
 

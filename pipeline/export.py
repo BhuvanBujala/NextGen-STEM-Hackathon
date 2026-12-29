@@ -22,14 +22,25 @@ def likely_stage():
     for s in STAGES[::-1]: out[m.predict(xgb.DMatrix(M.X(s, k), feature_names=M.FEATURES)) >= t] = s
     a = np.full(k.shape, 99.0); a[k] = out; return a
 
+def narrow():
+    """Land the river could reach only by squeezing along a creek: no path at least 150 m wide from the river at the level the map shows it wet.
+    In Harvey about 56% of it flooded, against 93% of the rest (USGS), so the site calls it less certain and leaves it out of the neighborhood ranking."""
+    from scipy import ndimage as nd
+    g = M.g; S = np.hypot(*np.mgrid[-2:3, -2:3]) <= 2.3; river = g["dist"] < 150; out = np.zeros(river.shape, bool)
+    for lo, s in ((-1e9, 50), (50, 55), (55, 58)):
+        w = (g["reach"] <= s) & g["dom"]; l, _ = nd.label(nd.binary_opening(w | river, S) | river, np.ones((3, 3))); q = np.unique(l[river]); near = nd.binary_dilation(np.isin(l, q[q > 0]), iterations=10, mask=w | river)
+        out |= w & (g["reach"] > lo) & ~near
+    return out & (g["dist"] >= 150)
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     g, L, c = M.g, M.L, M.c
     ai = likely_stage(); reach = np.where(g["dom"], np.maximum(g["reach"], 0), 99)
     enc = lambda s: np.where(s > 58, 255, np.clip(np.ceil(s * Q), 0, 254)).astype("u1")
     water = (c["water"] > .5) | (reach <= 0)
-    # flags: 1 levee-protected, 2 modelled, 4 satellite can verify here, 8 permanent water, 16 inside the river corridor we study
-    flags = (g["lev"] * 1 + g["dom"] * 2 + (g["dom"] & (L["20170830"] != 255)) * 4 + water * 8 + (g["dist"] < 9000) * 16).astype("u1")
+    thin = narrow(); np.save(RAW / "narrow30.npy", thin)
+    # flags: 1 levee-protected, 2 modelled, 4 satellite can verify here, 8 permanent water, 16 inside the river corridor we study, 32 reached only along a creek
+    flags = (g["lev"] * 1 + g["dom"] * 2 + (g["dom"] & (L["20170830"] != 255)) * 4 + water * 8 + (g["dist"] < 9000) * 16 + thin * 32).astype("u1")
     tf, W3, H3 = calculate_default_transform(CRS, "EPSG:3857", M.w, M.h, X0, Y0, X1, Y1, resolution=34)
     def warp(a):
         o = np.zeros((H3, W3), "u1"); reproject(a, o, src_transform=SRC, src_crs=CRS, dst_transform=tf, dst_crs="EPSG:3857", resampling=Resampling.nearest); return o

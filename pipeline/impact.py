@@ -37,7 +37,8 @@ def main():
     x, y = T(b["lon"], b["lat"]); c, r = ((x - X0) / 30).astype(int), ((Y1 - y) / 30).astype(int); inside = (c >= 0) & (c < M.w) & (r >= 0) & (r < M.h)
     c10, r10 = np.clip(((x - X0) / 10).astype(int), 0, W - 1), np.clip(((Y1 - y) / 10).astype(int), 0, H - 1); r, c = np.clip(r, 0, M.h - 1), np.clip(c, 0, M.w - 1)
     ai = likely_stage(); reach = np.where(M.g["dom"], np.maximum(M.g["reach"], 0), 99); own = M.g["own"]; pond = np.load(RAW / "pond.npy")
-    LK, PO, OW, PD, LV = ai[r, c], np.minimum(reach, ai)[r, c], own[r, c], pond[r10, c10], M.g["lev"][r, c]
+    thin = np.load(RAW / "narrow30.npy")[r, c]; CK = np.where(thin, np.minimum(reach, ai)[r, c], 99)  # land reached only along a creek is counted apart
+    LK, PO, OW, PD, LV = np.where(thin, 99, ai[r, c]), np.where(thin, 99, np.minimum(reach, ai)[r, c]), own[r, c], pond[r10, c10], M.g["lev"][r, c]
     P = pond.reshape(M.h, 3, M.w, 3).transpose(0, 2, 1, 3).reshape(M.h, M.w, 9); p30 = np.sort(P, 2)[..., 2]
     meta = json.loads((OUT / "meta.json").read_text(encoding="utf-8")); W3, H3 = meta["size"]; mb = meta["merc"]
     o = np.zeros((H3, W3), "u1"); reproject(np.where(p30 > 20, 255, np.clip(np.ceil(p30 * 10), 0, 254)).astype("u1"), o, src_transform=SRC, src_crs=CRS, dst_transform=from_origin(mb[0], mb[3], 34, 34), dst_crs="EPSG:3857", resampling=Resampling.nearest, init_dest_nodata=False)
@@ -65,7 +66,7 @@ def main():
         one = np.ones(len(i))
         rows.append(dict(id=p["FIPS"], name=nm, lon=round(float(ctr[0]), 5), lat=round(float(ctr[1]), 5), pop=int(pop.sum()), bld=len(i), levee=round(float(LV[i].mean()), 2),
             svi=round(p["RPL_THEMES"], 2) if p["RPL_THEMES"] >= 0 else None, old=per("E_AGE65"), nocar=round(max(p["E_NOVEH"], 0) / max(p["E_HU"], 1), 3), poor=per("E_POV150"), dis=per("E_DISABL"),
-            likely=cum(LK[i], RIVER, pop), possible=cum(PO[i], RIVER, pop), blikely=cum(LK[i], RIVER, one), bpossible=cum(PO[i], RIVER, one), pond=cum(PD[i], RAIN, pop), bpond=cum(PD[i], RAIN, one),
+            likely=cum(LK[i], RIVER, pop), possible=cum(PO[i], RIVER, pop), blikely=cum(LK[i], RIVER, one), bpossible=cum(PO[i], RIVER, one), bcreek=cum(CK[i], RIVER, one), pond=cum(PD[i], RAIN, pop), bpond=cum(PD[i], RAIN, one),
             depth=[round(float(np.median((np.maximum(s - OW[i], 0) * rise[i])[PO[i] <= s])), 1) if (PO[i] <= s).any() else 0 for s in RIVER],
             sites=[s["name"] for s in sites if g.contains(Point(s["lon"], s["lat"]))]))
         gs = g.simplify(.0004); feats.append(dict(type="Feature", id=len(rows) - 1, properties=dict(i=len(rows) - 1, name=nm), geometry=json.loads(json.dumps(gs.__geo_interface__), parse_float=lambda v: round(float(v), 5))))

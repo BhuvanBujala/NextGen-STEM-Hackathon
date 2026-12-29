@@ -162,7 +162,7 @@ function usgs(u) {
   if (!u?.marks) return $("usgs").replaceChildren(el("p", "These results aren't loading."));
   const [lo, hi] = [u.depth.low, u.depth.high], t = el("table"), b = el("tbody"); t.append(b);
   const row = (a, c) => { const r = el("tr"); r.append(el("td", a), el("td", c)); b.append(r); };
-  row("Average miss in water height", ft(u.marks.miss)); row("Biggest miss", ft(u.marks.worst)); row("Harvey flooding our map found", pc(u.area.found)); row("Land we marked that did flood", pc(u.area.right));
+  row("Average miss in water height", ft(u.marks.miss)); row("Biggest miss", ft(u.marks.worst)); row("Harvey flooding our map found", pc(u.area.found)); row("Land we marked that USGS mapped as flooded", pc(u.area.right));
   $("usgs").replaceChildren(el("p", `After Harvey, USGS measured how high the water got at ${u.marks.n} places in our area. We compared our water height with theirs. We never trained on their survey.`), t,
     el("p", `Our depths often run shallow. In 8 of 10 places, the real depth was between ${ft(Math.abs(lo))} less and ${ft(hi)} more than ours. That is why the map gives a range.`));
 }

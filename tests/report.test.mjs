@@ -23,3 +23,8 @@ test("behind a levee: says it is assumed, and warns when the river is high", () 
 test("chance follows the level that reaches the spot", () => { near(go().chance, .1); near(go({}, { start: 53, own: 53 }).chance, .06); const c = go({}, { start: 58, own: 58 }).chance; assert.ok(c == null || c <= .02); });
 test("missing forecast or chance never shows broken numbers", () => { for (const o of [{ chance: null }, { chance: [] }, { chance: undefined }, { week: null }, { week: undefined }, { week: null, chance: null }]) for (const level of [8, 55]) { const r = go({ ...o, level }); numbers(r); assert.equal(r.urgent && o.week == null && "week" in o, false); assert.ok(r.steps.length); } });
 test("every step has a title and a plain explanation", () => { for (const r of [go(), go({ level: 8 }), go({}, { status: "levee", ...blank })]) for (const s of r.steps) assert.ok(s.title && s.text.length > 10); });
+
+test("creek-only land is called less certain, and other land is not", () => {
+  const cell = { status: "reach", start: 50, likely: false, own: 49, rise: 1 }, go = creek => report({ cell: { ...cell, creek }, level: 55, week: 9, minor: 45, range: [-1, 5], chance: null });
+  assert.match(go(true).text, /less certain/); assert.doesNotMatch(go(false).text, /less certain/); assert.equal(go(true).depth, go(false).depth);
+});

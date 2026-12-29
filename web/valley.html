@@ -11,7 +11,7 @@
 @font-face{font-family:Archivo;font-weight:100 900;font-stretch:62% 125%;src:url(vendor/archivo.woff2) format("woff2");font-display:swap}
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;background:#0e2230;color:#fff;font:400 1.0625rem/1.4 Archivo,system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+body{margin:0;background:#0b212e;color:#fff;font:400 1.0625rem/1.4 Archivo,system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
 header,footer{padding:18px clamp(16px,3vw,44px);display:flex;align-items:center;gap:12px 28px;flex-wrap:wrap}
 a{color:#fff}header a{font-weight:800;font-stretch:118%;font-size:1.25rem;letter-spacing:-.02em;text-decoration:none}
 header p{margin:0;color:#c3d5df}
@@ -41,7 +41,7 @@ footer p{flex-basis:100%;margin:0;color:#c3d5df;font-size:.9375rem}
 <body>
 <header><a href="./">FloodGuard</a><p>The Brazos valley from Rosenberg to Sugar Land</p><button id="full">Full screen</button></header>
 <main>
-  <div class="view" id="view"><video id="film" src="valley/valley.mp4" poster="valley/poster.webp" muted playsinline preload="auto" aria-label="3D model of the valley. The river rises from 8 ft to 55 ft and spreads over fields and neighborhoods."></video></div>
+  <div class="view" id="view"><video id="film" poster="valley/poster.webp" muted playsinline preload="auto" aria-label="3D model of the valley. The river rises from 8 ft to 55 ft and spreads over fields and neighborhoods."></video></div>
   <p id="say"><strong id="ft">8 ft</strong><em id="what"></em></p>
 </main>
 <footer>
@@ -73,7 +73,10 @@ $("play").onclick = () => film.paused ? play() : pause(); $("level").oninput = e
 $("full").hidden = !document.documentElement.requestFullscreen; $("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 document.onfullscreenchange = () => { $("full").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; };
 document.onvisibilitychange = () => document.hidden ? film.pause() : held || play();
-label(); if (!held) play();
+label(); // load the whole film first: then jumping to a level works on any server, and nothing stutters
+$("what").textContent = "Loading the film…";
+try { const r = await fetch("valley/valley.mp4"); if (!r.ok) throw Error(r.status); film.src = URL.createObjectURL(await r.blob()); label(); if (!held) play(); }
+catch { $("what").textContent = "The film didn't load. Refresh the page to try again."; }
 </script>
 </body>
 </html>

@@ -75,6 +75,9 @@ def test_area_tables_grow_and_fit():
         for k in ("likely", "possible", "blikely", "bpossible", "pond", "bpond"):
             v = r[k]; assert all(y >= x for x, y in zip(v, v[1:])), (r["name"], k); assert v[-1] <= (r["bld"] if k[0] == "b" else r["pop"]) + 1
         assert all(p >= l for p, l in zip(r["possible"], r["likely"])) and len(r["possible"]) == len(r["depth"]) == len(a["river"]) and len(r["pond"]) == len(a["rain"])
+def test_creek_only_land():
+    _, P_, F = flood(); k = (F & 32) > 0; assert k.any() and (P_[k] != NONE).all() and ((F & 2)[k] > 0).all(); assert k.sum() < .5 * ((P_ != NONE) & ((F & 2) > 0)).sum()
+    for r in areas()["rows"]: assert len(r["bcreek"]) == len(r["bpossible"]) and max(a + b for a, b in zip(r["bcreek"], r["bpossible"])) <= r["bld"], r["name"]
 def test_area_names_unique(): a = areas(); assert len({r["name"] for r in a["rows"]}) == len(a["rows"]) == len(a["geo"]["features"])
 def test_areas_cover_the_longer_river(): lon = [r["lon"] for r in areas()["rows"]]; print(f"   {len(lon)} neighborhoods, {min(lon):.2f} to {max(lon):.2f}"); assert min(lon) < -95.88 and max(lon) > -95.6
 

@@ -28,7 +28,7 @@ def film():
     """Animation frames -> web/valley/valley.mp4 (up, hold, back down), its poster and the town positions."""
     import shutil, subprocess
     V = ROOT / "web" / "valley"; V.mkdir(exist_ok=True); assert len(list((D / "anim").glob("*.png"))) == 240, "render all 240 frames first"
-    flt = "[0:v]format=rgba,split=2[a][b];[b]drawbox=c=0x0e2230:t=fill:replace=1[bg];[bg][a]overlay,format=yuv420p,split=2[u][d];[u]tpad=stop_mode=clone:stop_duration=2[up];[d]reverse[dn];[up][dn]concat=n=2:v=1"
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-framerate", "30", "-i", str(D / "anim" / "%04d.png"), "-filter_complex", flt, "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-g", "15", "-movflags", "+faststart", str(V / "valley.mp4")], check=True)
+    flt = "[0:v]format=rgba,split=2[a][b];[b]drawbox=c=0x0e2230:t=fill:replace=1[bg];[bg][a]overlay,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,split=2[u][d];[u]tpad=stop_mode=clone:stop_duration=2[up];[d]reverse[dn];[up][dn]concat=n=2:v=1"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-framerate", "30", "-i", str(D / "anim" / "%04d.png"), "-filter_complex", flt, "-c:v", "libx264", "-preset", "slow", "-crf", "25", "-g", "15", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(V / "valley.mp4")], check=True)
     a = Image.open(D / "anim" / "0000.png").convert("RGBA"); p = Image.new("RGBA", a.size, (14, 34, 48, 255)); p.alpha_composite(a); p.convert("RGB").save(V / "poster.webp", quality=78, method=6); shutil.copy(D / "track.json", V / "track.json"); print({f.name: f.stat().st_size // 1024 for f in V.iterdir()}, "KB")
 if __name__ == "__main__": film() if sys.argv[1:] == ["film"] else main()
